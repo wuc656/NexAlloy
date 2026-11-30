@@ -140,7 +140,7 @@ val RemoveLineBannerAds = patch(
 val BlockLineAnalytics = patch(
     name = "Block LINE analytics",
     description = "Stops LINE from initializing the UTS usage analytics logger (uts-front.line-apps.com).",
-    use = true
+    use = false
 ) {
     runCatching {
         ::lineTrackingManagerTaskMethod.hookMethod(object : XC_MethodHook() {

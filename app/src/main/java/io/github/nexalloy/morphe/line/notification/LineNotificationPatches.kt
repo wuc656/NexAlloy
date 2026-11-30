@@ -101,7 +101,7 @@ private fun queryRecentMessages(context: Context, chatId: String, limit: Int = 8
 val HideLineNotificationSuggestedReplies = patch(
     name = "Hide LINE notification smart replies",
     description = "Hides Android system suggested replies on LINE notifications while keeping manual inline reply.",
-    use = true
+    use = false
 ) {
     runCatching {
         val notifyMethod = NotificationManager::class.java.getDeclaredMethod(
@@ -144,7 +144,7 @@ val HideLineNotificationSuggestedReplies = patch(
 val ExpandLineChatNotifications = patch(
     name = "Expand LINE chat notifications (MessagingStyle)",
     description = "Shows recent local unread messages and sender names inside LINE notifications via MessagingStyle.",
-    use = true
+    use = false
 ) {
     runCatching {
         val notifyMethod = NotificationManager::class.java.getDeclaredMethod(

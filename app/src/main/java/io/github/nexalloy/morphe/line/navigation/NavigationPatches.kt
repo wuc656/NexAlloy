@@ -83,7 +83,7 @@ private fun installTabHook(hookMethod: () -> java.lang.reflect.Method, vararg ta
 val HideLineVoomTab = patch(
     name = "Hide VOOM tab & disable VOOM",
     description = "Removes the VOOM tab from the bottom bar and closes standalone VOOM feeds/deep links.",
-    use = true
+    use = false
 ) {
     installTabHook({ ::lineMainTabListMethod.method }, "TIMELINE")
 
@@ -127,7 +127,7 @@ val HideLineTodayTab = patch(
 val HideLineShoppingTab = patch(
     name = "Hide LINE Shopping tab",
     description = "Removes the Shopping tab from the bottom bar (including Discover in Taiwan).",
-    use = true
+    use = false
 ) {
     installTabHook({ ::lineMainTabListMethod.method }, "COMMERCE", "COMMERCE_TW")
 }

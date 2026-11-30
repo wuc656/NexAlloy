@@ -74,7 +74,7 @@ val lineReadManagerOpenWrapperMethod = findMethodDirect {
 val KeepLineUnsentMessages = patch(
     name = "Keep unsent LINE messages",
     description = "Prevents LINE from deleting or wiping messages unsent by others in 1:1 and group chats.",
-    use = true
+    use = false
 ) {
     runCatching {
         val guardMethod = ::lineUnsentGuardCheckMethod.method

@@ -132,7 +132,7 @@ val lineFontSlimBannerStateClass = io.github.nexalloy.morphe.findClassDirect {
 val DisableLinePremium = patch(
     name = "Disable LINE Premium",
     description = "Hides LINE Premium upsells, badges, font promo banners, and Home recommendations.",
-    use = true
+    use = false
 ) {
     val falseHook = object : XC_MethodHook() {
         override fun beforeHookedMethod(param: MethodHookParam) {

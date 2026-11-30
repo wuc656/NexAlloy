@@ -51,7 +51,7 @@ val lineHomeLoadMoreContentMethod = findMethodDirect {
 val HideLineHomeModules = patch(
     name = "Hide LINE Home ad & promo modules",
     description = "Hides recommended stickers, hot topics, and ad modules on the LINE Home tab.",
-    use = true
+    use = false
 ) {
     runCatching {
         val pageDataClass = ::lineHomePageDataClass.clazz

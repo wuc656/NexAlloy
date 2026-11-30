@@ -37,7 +37,7 @@ val lineRecordingExportRouterClass = findClassDirect {
 val UnlockLineCallRecording = patch(
     name = "Unlock LINE call recording & remove time limit",
     description = "Unlocks call recording without a paid plan (enable in LINE Labs) and removes the 60-minute limit.",
-    use = true
+    use = false
 ) {
     runCatching {
         val gate = classLoader.loadClass(PREMIUM_CALL_GATE)
@@ -72,7 +72,7 @@ val UnlockLineCallRecording = patch(
 val SaveLineCallRecordingsToDevice = patch(
     name = "Save LINE call recordings to device",
     description = "Saves finished call recordings to Movies/LINE on your phone instead of sharing to Keep Memo.",
-    use = true
+    use = false
 ) {
     runCatching {
         val routerClass = ::lineRecordingExportRouterClass.clazz

@@ -144,7 +144,7 @@ val lineOpenUriIntentBuilderMethod = findMethodDirect {
 val HideLineAgentIButtons = patch(
     name = "Hide LINE Agent i buttons",
     description = "Hides Agent i from the search bar, Wallet header, and keeps Agent i hidden in chats.",
-    use = true
+    use = false
 ) {
     runCatching {
         ::lineSearchBarAiFlagMethod.hookMethod(object : XC_MethodHook() {
@@ -176,7 +176,7 @@ val HideLineAgentIButtons = patch(
 val HideLineAiFriendsButton = patch(
     name = "Hide LINE AI Friends button",
     description = "Removes the AI Friends button from the Chats tab header and restores the Album button.",
-    use = true
+    use = false
 ) {
     runCatching {
         ::lineAiFriendsFlagMethod.hookMethod(object : XC_MethodHook() {
@@ -190,7 +190,7 @@ val HideLineAiFriendsButton = patch(
 val HideLineAiImageEdit = patch(
     name = "Hide LINE AI image editing",
     description = "Removes AI Edit buttons from message menus and image viewers.",
-    use = true
+    use = false
 ) {
     runCatching {
         ::lineAiImageEditListGetterMethod.hookMethod(object : XC_MethodHook() {
@@ -238,7 +238,7 @@ val HideLineAttachMenuExtraTools = patch(
 val HideLineNewItemBadges = patch(
     name = "Hide LINE new item badges",
     description = "Hides green dots and 'N' badges across headers, settings, services, and '+' button.",
-    use = true
+    use = false
 ) {
     runCatching {
         val headerBtn = classLoader.loadClass("jp.naver.line.android.common.view.header.HeaderButton")
