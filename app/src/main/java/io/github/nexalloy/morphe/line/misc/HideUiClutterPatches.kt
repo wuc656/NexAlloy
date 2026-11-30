@@ -1,0 +1,311 @@
+package io.github.nexalloy.morphe.line.misc
+
+import app.morphe.extension.shared.Logger
+import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XposedBridge
+import io.github.nexalloy.morphe.Opcode
+import io.github.nexalloy.morphe.findMethodDirect
+import io.github.nexalloy.morphe.findMethodListDirect
+import io.github.nexalloy.morphe.line.shared.findServerFlagAccessor
+import io.github.nexalloy.morphe.opcodeEnum
+import io.github.nexalloy.morphe.strings
+import io.github.nexalloy.patch
+import io.github.nexalloy.scopedHook
+
+val lineSearchBarAiFlagMethod = findMethodDirect {
+    findServerFlagAccessor("function.search.line_ai_entry.enabled")!!
+}
+
+val lineAiFriendsFlagMethod = findMethodDirect {
+    findServerFlagAccessor("function.ai.character.display_button")!!
+}
+
+val lineAiImageEditListGetterMethod = findMethodDirect {
+    val parser = findMethod {
+        matcher {
+            strings("function.ai.lineai.enabled_entry_points")
+        }
+    }.first { m ->
+        m.invokes.any { it.declaredClassName == "java.util.Map" && it.name == "get" } &&
+            m.invokes.any { it.returnTypeName == "java.util.List" && it.paramTypeNames.isEmpty() }
+    }
+    val getterRef = parser.invokes.first { it.returnTypeName == "java.util.List" && it.paramTypeNames.isEmpty() }
+    findMethod {
+        matcher {
+            declaredClass(getterRef.declaredClassName)
+            name = getterRef.name
+            returnType = "java.util.List"
+            paramCount = 0
+        }
+    }.single()
+}
+
+val lineAgentIInChatHiddenUntilMethods = findMethodListDirect {
+    val keyName = "CHATROOM_AI_BUTTON_SHOWN_AFTER_MILLIS"
+    findMethod {
+        matcher {
+            paramCount = 0
+            addUsingField { name = keyName }
+        }
+    }.filter { m ->
+        m.returnTypeName == "long" || m.returnTypeName == "java.lang.Object"
+    }
+}
+
+val lineWalletAgentIButtonMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            declaredClass("com.linecorp.line.wallet.impl.v3.view.WalletV3GrandDesignHeaderView")
+            returnType = "void"
+            paramCount = 0
+            strings("onAgentIButtonClick()V")
+        }
+    }.single()
+}
+
+val lineCommunityButtonInitMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            name = "<init>"
+            returnType = "void"
+            addUsingField { name = "OPEN_CHAT" }
+            addInvoke { name = "add"; returnType = "boolean"; paramTypes("java.lang.Object") }
+        }
+    }.single()
+}
+
+val lineAttachMenuServiceGateMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            returnType = "boolean"
+            addInvoke { declaredClass("java.lang.Object"); name = "getClass" }
+            addUsingField { type("java.util.Set") }
+            addInvoke { declaredClass("java.util.Set"); name = "contains" }
+        }
+    }.first { m ->
+        val code = m.instructions.toList()
+        val hasGetClassBool = (0 until code.lastIndex).any { i ->
+            code[i].methodRef?.name == "getClass" && code[i + 1].opcodeEnum == Opcode.IGET_BOOLEAN
+        }
+        val hasSetContains = (0 until code.lastIndex).any { i ->
+            code[i].opcodeEnum == Opcode.IGET_OBJECT &&
+                code[i].fieldRef?.typeName == "java.util.Set" &&
+                code[i + 1].methodRef?.let { it.declaredClassName == "java.util.Set" && it.name == "contains" } == true
+        }
+        hasGetClassBool && hasSetContains
+    }
+}
+
+val lineServiceBadgeVisibleMethod = findMethodDirect {
+    val clinit = findMethod {
+        matcher {
+            name = "<clinit>"
+            returnType = "void"
+            addUsingField { name = "NEW" }
+            addUsingField { name = "UPDATE" }
+            addUsingField { name = "EVENT" }
+            addUsingField { name = "EXPIRED" }
+        }
+    }.single()
+    findMethod {
+        matcher {
+            declaredClass(clinit.declaredClassName)
+            returnType = "boolean"
+            paramCount = 0
+            addUsingField { name = "isVisible" }
+        }
+    }.single()
+}
+
+val lineAttachButtonDotMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            returnType = "boolean"
+            paramCount = 0
+            addUsingField { name = "PLUS_MENU" }
+            addUsingField { name = "DOT" }
+        }
+    }.single()
+}
+
+val lineOpenUriIntentBuilderMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            declaredClass("com.linecorp.browser.OpenUriActivity\$b")
+            name = "a"
+            returnType = "android.content.Intent"
+            paramCount = 8
+        }
+    }.single { m ->
+        m.paramTypeNames.getOrNull(3) == "com.linecorp.browser.OpenUriActivity\$a"
+    }
+}
+
+val HideLineAgentIButtons = patch(
+    name = "Hide LINE Agent i buttons",
+    description = "Hides Agent i from the search bar, Wallet header, and keeps Agent i hidden in chats.",
+    use = true
+) {
+    runCatching {
+        ::lineSearchBarAiFlagMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = false
+            }
+        })
+    }
+    runCatching {
+        ::lineAgentIInChatHiddenUntilMethods.dexMethodList.forEach { m ->
+            runCatching {
+                XposedBridge.hookMethod(m.toMethod(), object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        param.result = if (m.returnTypeName == "long") Long.MAX_VALUE else java.lang.Long.valueOf(Long.MAX_VALUE)
+                    }
+                })
+            }
+        }
+    }
+    runCatching {
+        ::lineWalletAgentIButtonMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = null
+            }
+        })
+    }
+}
+
+val HideLineAiFriendsButton = patch(
+    name = "Hide LINE AI Friends button",
+    description = "Removes the AI Friends button from the Chats tab header and restores the Album button.",
+    use = true
+) {
+    runCatching {
+        ::lineAiFriendsFlagMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = false
+            }
+        })
+    }
+}
+
+val HideLineAiImageEdit = patch(
+    name = "Hide LINE AI image editing",
+    description = "Removes AI Edit buttons from message menus and image viewers.",
+    use = true
+) {
+    runCatching {
+        ::lineAiImageEditListGetterMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = emptyList<Any>()
+            }
+        })
+    }
+}
+
+val HideLineCommunityButton = patch(
+    name = "Hide LINE OpenChat header button",
+    description = "Removes the OpenChat (Community) button from the Chats tab header.",
+    use = false
+) {
+    runCatching {
+        val addMethod = MutableList::class.java.getMethod("add", Any::class.java)
+        ::lineCommunityButtonInitMethod.hookMethod(
+            scopedHook(addMethod) {
+                before { param ->
+                    val arg = param.args.getOrNull(0) as? Enum<*>
+                    if (arg?.name == "OPEN_CHAT") {
+                        param.result = false
+                    }
+                }
+            }
+        )
+    }
+}
+
+val HideLineAttachMenuExtraTools = patch(
+    name = "Hide LINE attach menu extra tools",
+    description = "Removes server-provided tools (Poll, Schedule, etc.) from the chat '+' attach menu.",
+    use = false
+) {
+    runCatching {
+        ::lineAttachMenuServiceGateMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = false
+            }
+        })
+    }
+}
+
+val HideLineNewItemBadges = patch(
+    name = "Hide LINE new item badges",
+    description = "Hides green dots and 'N' badges across headers, settings, services, and '+' button.",
+    use = true
+) {
+    runCatching {
+        val headerBtn = classLoader.loadClass("jp.naver.line.android.common.view.header.HeaderButton")
+        val resetMethod = headerBtn.declaredMethods.firstOrNull {
+            it.parameterTypes.isEmpty() && it.returnType == Void.TYPE && it.name == "b"
+        }
+        val showDot = headerBtn.getDeclaredMethod("c", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
+        XposedBridge.hookMethod(showDot, object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                runCatching { resetMethod?.invoke(param.thisObject) }
+                param.result = null
+            }
+        })
+    }
+    runCatching {
+        val textItem = classLoader.loadClass("com.linecorp.line.settings.base.itemview.LineUserSettingTextItemView")
+        val m = textItem.getDeclaredMethod("setNewBadgeVisible", Boolean::class.javaPrimitiveType)
+        XposedBridge.hookMethod(m, object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.args[0] = false
+            }
+        })
+    }
+    runCatching {
+        val switchItem = classLoader.loadClass("com.linecorp.line.settings.base.itemview.LineUserSettingSwitchItemView")
+        val m = switchItem.getDeclaredMethod("setIsNewMarkVisible", Boolean::class.javaPrimitiveType)
+        XposedBridge.hookMethod(m, object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.args[0] = false
+            }
+        })
+    }
+    runCatching {
+        ::lineServiceBadgeVisibleMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = false
+            }
+        })
+    }
+    runCatching {
+        ::lineAttachButtonDotMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                param.result = false
+            }
+        })
+    }
+}
+
+val OpenLineLinksInExternalBrowser = patch(
+    name = "Open LINE links in external browser",
+    description = "Opens web URLs in your default browser instead of LINE's in-app browser (LIFF stays in LINE).",
+    use = false
+) {
+    runCatching {
+        val modeEnumClass = classLoader.loadClass("com.linecorp.browser.OpenUriActivity\$a")
+        @Suppress("UNCHECKED_CAST")
+        val externalMode = modeEnumClass.enumConstants?.firstOrNull {
+            (it as? Enum<*>)?.name == "EXTERNAL_WITHOUT_CUSTOMTABS"
+        } ?: return@runCatching
+
+        ::lineOpenUriIntentBuilderMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                if (param.args.size > 3 && modeEnumClass.isInstance(param.args[3])) {
+                    param.args[3] = externalMode
+                    Logger.printDebug { "LINE ExternalBrowser: Forced EXTERNAL_WITHOUT_CUSTOMTABS" }
+                }
+            }
+        })
+    }
+}

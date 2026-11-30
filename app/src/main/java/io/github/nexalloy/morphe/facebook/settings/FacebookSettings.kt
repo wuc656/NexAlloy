@@ -35,6 +35,9 @@ object FacebookSettings {
     const val KEY_DEFAULT_PLAYBACK_QUALITY = "hushfacebook_default_playback_quality"
     const val KEY_PLAYBACK_QUALITY = "hushfacebook_playback_quality"
     const val KEY_BLOCK_GAME_ADS = "hushfacebook_block_game_ads"
+    const val KEY_BLOCK_FEED_AUTO_REFRESH = "hushfacebook_block_feed_auto_refresh"
+    const val KEY_REELS_PIP = "hushfacebook_reels_pip"
+    const val KEY_EXTERNAL_BROWSER = "hushfacebook_external_browser"
 
     // Mapping of Hushfacebook internal settings keys to NexAlloy Patch names
     val PATCH_MAPPING: Map<String, String> = mapOf(
@@ -64,7 +67,10 @@ object FacebookSettings {
         KEY_STOP_STORY_AUTO_ADVANCE to "Stop Story auto-advance",
         KEY_HOLD_REEL_FOR_2X to "Hold a reel for 2x",
         KEY_DEFAULT_PLAYBACK_QUALITY to "Default playback quality",
-        KEY_BLOCK_GAME_ADS to "Block Instant Games ads"
+        KEY_BLOCK_GAME_ADS to "Block Instant Games ads",
+        KEY_BLOCK_FEED_AUTO_REFRESH to "Block feed auto refresh",
+        KEY_REELS_PIP to "Reels picture-in-picture",
+        KEY_EXTERNAL_BROWSER to "Open links in external browser"
     )
 
     private var prefs: SharedPreferences? = null

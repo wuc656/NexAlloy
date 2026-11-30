@@ -82,6 +82,12 @@ object FacebookSettingsDialog {
                     "Removes the title row and filter pills (All, Favorites, Friends) from Feeds tab.",
                     defaultValue = false,
                     restartRequired = true
+                ),
+                SettingItem(
+                    FacebookSettings.KEY_BLOCK_FEED_AUTO_REFRESH,
+                    "Block feed auto refresh",
+                    "Keeps your place in the news feed when you come back to Facebook. Pull down to refresh.",
+                    defaultValue = true
                 )
             )
         ),
@@ -134,6 +140,12 @@ object FacebookSettingsDialog {
                     "Don't send reel watch history",
                     "Stop sending watched-reel lists to Facebook. It uses them to rank your feed.",
                     defaultValue = false
+                ),
+                SettingItem(
+                    FacebookSettings.KEY_REELS_PIP,
+                    "Reels picture-in-picture",
+                    "Keeps vertical reels playing in a small window when leaving the Reels tab (Android 12+).",
+                    defaultValue = true
                 )
             )
         ),
@@ -214,6 +226,12 @@ object FacebookSettingsDialog {
                     "Block Instant Games ads",
                     "Blocks interstitial, rewarded, and banner ad requests inside Instant Games.",
                     defaultValue = true
+                ),
+                SettingItem(
+                    FacebookSettings.KEY_EXTERNAL_BROWSER,
+                    "Open links in external browser",
+                    "Opens outbound web links in your default browser instead of Facebook's in-app browser.",
+                    defaultValue = false
                 )
             )
         )

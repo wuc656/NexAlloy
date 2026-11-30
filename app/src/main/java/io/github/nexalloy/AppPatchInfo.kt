@@ -25,6 +25,7 @@ val appPatchConfigurations = listOf(
     AppPatchInfo("Messenger", "com.facebook.orca", io.github.nexalloy.morphe.messenger.MessengerPatches),
     AppPatchInfo("Telegram", "org.telegram.messenger", io.github.nexalloy.morphe.telegram.TelegramPatches),
     AppPatchInfo("Twitch", "tv.twitch.android.app", io.github.nexalloy.morphe.twitch.TwitchPatches),
+    AppPatchInfo("LINE", "jp.naver.line.android", io.github.nexalloy.morphe.line.LinePatches),
 )
 
 val patchesByPackage = appPatchConfigurations.associate { it.packageName to it.patches }

@@ -13,15 +13,18 @@ import io.github.nexalloy.morphe.facebook.ads.HideSponsoredProfilePosts
 import io.github.nexalloy.morphe.facebook.feed.HideMetaAiQuestions
 import io.github.nexalloy.morphe.facebook.feed.HideFeedsHeader
 import io.github.nexalloy.morphe.facebook.feed.KeepPostDates
+import io.github.nexalloy.morphe.facebook.feed.BlockFeedAutoRefresh
 import io.github.nexalloy.morphe.facebook.ads.HideSponsoredSearchResults
 import io.github.nexalloy.morphe.facebook.ads.HideSponsoredMarketplaceListings
 import io.github.nexalloy.morphe.facebook.ads.BlockInstantGamesAds
 import io.github.nexalloy.morphe.facebook.misc.SanitizeSharingLinks
+import io.github.nexalloy.morphe.facebook.misc.OpenLinksInExternalBrowser
 import io.github.nexalloy.morphe.facebook.stories.HideSuggestedStories
 import io.github.nexalloy.morphe.facebook.stories.ViewStoriesAnonymously
 import io.github.nexalloy.morphe.facebook.stories.BlockStoryAutoAdvance
 import io.github.nexalloy.morphe.facebook.reels.HideReelPrompts
 import io.github.nexalloy.morphe.facebook.reels.DontSendReelWatchHistory
+import io.github.nexalloy.morphe.facebook.reels.ReelsPip
 import io.github.nexalloy.morphe.facebook.media.DefaultPlaybackQuality
 import io.github.nexalloy.morphe.facebook.reels.HoldReelFor2x
 import io.github.nexalloy.morphe.facebook.navigation.TabBarAtTheBottom
@@ -60,6 +63,9 @@ val FacebookPatches = arrayOf(
     ViewStoriesAnonymously,
     BlockStoryAutoAdvance,
     HoldReelFor2x,
-    DefaultPlaybackQuality
+    DefaultPlaybackQuality,
+    BlockFeedAutoRefresh,
+    ReelsPip,
+    OpenLinksInExternalBrowser
 )
 
