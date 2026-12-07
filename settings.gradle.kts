@@ -21,6 +21,9 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven(url = "https://api.xposed.info")
+        maven(url = "https://jitpack.io") {
+            content { includeGroup("io.github.fastfilter.fastfilter_java") }
+        }
     }
 }
 
@@ -35,4 +38,5 @@ android {
 
 rootProject.name = "NexAlloy"
 include(":app")
+include(":piko-extension")
 include(":stub")

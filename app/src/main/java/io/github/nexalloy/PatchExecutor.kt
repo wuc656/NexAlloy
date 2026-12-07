@@ -158,7 +158,7 @@ class PatchExecutor(
     override val classLoader = lpparam.classLoader
 
     /**
-     * @see io.github.nexalloy.activity.AppPatchSettingsActivity.AppPatchSettingsFragment.onCreate
+     * @see io.github.nexalloy.activity.readSettingsState
      * */
     private val patchPreferences = xposed.getRemotePreferences(lpparam.packageName)
 
@@ -177,9 +177,7 @@ class PatchExecutor(
     }
 
     fun applyPatches(patches: Array<Patch>) {
-        this.patches = patches.filter { hook ->
-            patchPreferences?.getBoolean(hook.name, hook.use) ?: hook.use
-        }.toTypedArray()
+        this.patches = patches.filter(::isPatchEnabled).toTypedArray()
         val t = measureTimeMillis {
             try {
                 loadCacheIfValid()
@@ -201,6 +199,9 @@ class PatchExecutor(
         }
         Logger.printDebug { "${lpparam.packageName} handleLoadPackage: ${t}ms" }
     }
+
+    fun isPatchEnabled(patch: Patch): Boolean =
+        patchPreferences?.getBoolean(patch.name, patch.use) ?: patch.use
 
     @Suppress("UNCHECKED_CAST")
     private fun loadCacheIfValid() {
@@ -310,6 +311,13 @@ class PatchExecutor(
 
     val KProperty0<FindMethodFunc>.method
         get() = dexMethod.toMethod()
+
+    @get:JvmName("getFingerprintPropertyMethod")
+    val KProperty0<Fingerprint>.method: Method
+        get() {
+            val fingerprint = get()
+            return getDexMethod(name) { fingerprint() }.toMethod()
+        }
 
     val KProperty0<FindMethodFunc>.constructor
         get() = dexMethod.toConstructor()
@@ -447,6 +455,8 @@ val ExtensionResourceHook = patch {
     }
 
     appContext.addModuleAssets()
+    // Morphe creates a separate configuration context for an explicit language.
+    Utils.getContext().takeIf { it !== appContext }?.addModuleAssets()
     ResourceUtils.fallbackPackageName = BuildConfig.APPLICATION_ID
 
     appContext.callMethod(

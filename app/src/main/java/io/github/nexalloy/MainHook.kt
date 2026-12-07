@@ -30,8 +30,20 @@ class MainHook : XposedModule() {
 
     override fun onPackageReady(param: PackageReadyParam) {
         if (!param.isFirstPackage) return
+        if (param.packageName == "com.twitter.android") {
+            installPikoClassLoading(MainHook::class.java.classLoader!!, param.classLoader)
+        }
         if (!shouldHook(param.packageName)) return
         this.param = param
+
+        val patchesReleaseVersion = if (param.packageName == "com.twitter.android") {
+            BuildConfig.PIKO_PATCH_VERSION
+        } else {
+            BuildConfig.PATCH_VERSION
+        }
+        Utils::class.java.getDeclaredMethod("getPatchesReleaseVersion").hookMethod {
+            before { it.result = patchesReleaseVersion }
+        }
 
         inContext(param) { app ->
             this.app = app
