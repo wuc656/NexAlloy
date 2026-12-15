@@ -10,19 +10,32 @@ import io.github.nexalloy.revanced.photomath.PhotomathPatches
 import io.github.nexalloy.revanced.strava.StravaPatches
 import io.github.nexalloy.morphe.facebook.FacebookPatches
 
-class AppPatchInfo(val appName: String, val packageName: String, val patches: Array<Patch>)
+internal const val YOUTUBE_PACKAGE_NAME = "com.google.android.youtube"
+
+// Latest experimental Morphe targets and the latest supported Piko NewX target.
+private const val YOUTUBE_SUPPORTED_VERSION = "21.49.127-SECONDARY"
+private const val YOUTUBE_MUSIC_SUPPORTED_VERSION = "9.49.53"
+private const val REDDIT_SUPPORTED_VERSION = "2026.50.0"
+private const val X_SUPPORTED_VERSION = "12.50.0-prod.01"
+
+class AppPatchInfo(
+    val appName: String,
+    val packageName: String,
+    val patches: Array<Patch>,
+    val supportedVersion: String? = null,
+)
 
 val appPatchConfigurations = listOf(
-    AppPatchInfo("YouTube", "com.google.android.youtube", YouTubePatches),
-    AppPatchInfo("YT Music", "com.google.android.apps.youtube.music", YTMusicPatches),
-    AppPatchInfo("Reddit", "com.reddit.frontpage", RedditPatches),
+    AppPatchInfo("YouTube", YOUTUBE_PACKAGE_NAME, YouTubePatches, YOUTUBE_SUPPORTED_VERSION),
+    AppPatchInfo("YT Music", "com.google.android.apps.youtube.music", YTMusicPatches, YOUTUBE_MUSIC_SUPPORTED_VERSION),
+    AppPatchInfo("Reddit", "com.reddit.frontpage", RedditPatches, REDDIT_SUPPORTED_VERSION),
     AppPatchInfo("Google Photos", "com.google.android.apps.photos", GooglePhotosPatches),
     AppPatchInfo("Photomath", "com.microblink.photomath", PhotomathPatches),
     AppPatchInfo("Instagram", "com.instagram.android", arrayOf(io.github.nexalloy.morphe.instagram.ads.HideInstagramAds)),
     AppPatchInfo("Threads", "com.instagram.barcelona", arrayOf(io.github.nexalloy.morphe.threads.ads.HideThreadsAds)),
     AppPatchInfo("Strava", "com.strava", StravaPatches),
     AppPatchInfo("AllTrails", "com.alltrails.alltrails", AllTrailsPatches),
-    AppPatchInfo("X (12.48.1-prod.01)", "com.twitter.android", NewXPatches),
+    AppPatchInfo("X", "com.twitter.android", NewXPatches, X_SUPPORTED_VERSION),
     AppPatchInfo("Facebook", "com.facebook.katana", FacebookPatches),
     AppPatchInfo("Messenger", "com.facebook.orca", io.github.nexalloy.morphe.messenger.MessengerPatches),
     AppPatchInfo("Telegram", "org.telegram.messenger", io.github.nexalloy.morphe.telegram.TelegramPatches),
@@ -30,4 +43,4 @@ val appPatchConfigurations = listOf(
     AppPatchInfo("LINE", "jp.naver.line.android", io.github.nexalloy.morphe.line.LinePatches),
 )
 
-val patchesByPackage = appPatchConfigurations.associate { it.packageName to it.patches }
+internal val appPatchesByPackage = appPatchConfigurations.associateBy { it.packageName }

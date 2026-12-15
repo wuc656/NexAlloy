@@ -101,3 +101,5 @@ git submodule update --init --recursive
 ## Development Guidelines
 - **Error Handling**: Wrap non-universal or variant-dependent hooks in `runCatching`.
 - **DexKit Fingerprints**: Keep string matchers and method signatures strict and narrow to avoid false-positive matches.
+
+Never stage or commit new test files or test cases. Delete temporary tests after verification.

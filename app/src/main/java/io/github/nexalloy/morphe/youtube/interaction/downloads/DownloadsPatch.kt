@@ -13,9 +13,9 @@ import app.morphe.extension.youtube.patches.InAppDownloadsPatch
 import app.morphe.extension.youtube.settings.preference.DownloadAudioLanguagePreference
 import app.morphe.extension.youtube.videoplayer.ExportDownloadButton
 import app.morphe.extension.youtube.videoplayer.ExternalDownloadButton
+import app.morphe.extension.youtube.videoplayer.PlayerButton
 import app.morphe.extension.youtube.videoplayer.ShortsDownloadButton
 import de.robv.android.xposed.XC_MethodReplacement.returnConstant
-import io.github.nexalloy.R
 import io.github.nexalloy.callMethod
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
@@ -26,17 +26,14 @@ import io.github.nexalloy.morphe.shared.misc.request.buildRequestPatch
 import io.github.nexalloy.morphe.shared.misc.request.hookBuildRequest
 import io.github.nexalloy.morphe.shared.misc.settings.preference.ListPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.NonInteractivePreference
-import io.github.nexalloy.morphe.shared.misc.settings.preference.PreferenceScreenPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.TextPreference
 import io.github.nexalloy.morphe.shared.misc.spoof.plainStreamRequestsPatch
 import io.github.nexalloy.morphe.youtube.layout.flyout.flyoutPatch
 import io.github.nexalloy.morphe.youtube.misc.auth.authHookPatch
 import io.github.nexalloy.morphe.youtube.misc.commandrouter.commandRouterHookPatch
-import io.github.nexalloy.morphe.youtube.misc.playercontrols.ControlInitializer
-import io.github.nexalloy.morphe.youtube.misc.playercontrols.LegacyPlayerControls
-import io.github.nexalloy.morphe.youtube.misc.playercontrols.addTopControl
-import io.github.nexalloy.morphe.youtube.misc.playercontrols.initializeTopControl
+import io.github.nexalloy.morphe.youtube.misc.playercontrols.addPlayerTopButton
+import io.github.nexalloy.morphe.youtube.misc.playercontrols.playerTopButtonsPatch
 import io.github.nexalloy.morphe.youtube.misc.proto.elementProtoParserHookPatch
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.youtube.video.information.VideoInformationPatch
@@ -50,7 +47,7 @@ val Downloads = patch(
             "adds an option to download videos in-app, and exports saved videos to the device.",
 ) {
     dependsOn(
-        LegacyPlayerControls,
+        playerTopButtonsPatch,
         VideoInformationPatch,
         formatStreamInterfacePatch,
         buildRequestPatch,
@@ -61,54 +58,43 @@ val Downloads = patch(
         commandRouterHookPatch,
     )
 
-    PreferenceScreen.GENERAL.addPreferences(
-        PreferenceScreenPreference(
-            key = "morphe_external_downloader_screen",
-            sorting = PreferenceScreenPreference.Sorting.UNSORTED,
-            preferences = setOf(
-                ListPreference("morphe_download_mode"),
-                SwitchPreference("morphe_shorts_download_flyout_button", summary = true),
-                SwitchPreference("morphe_feed_download_flyout_button", summary = true),
-                // SwitchPreference("morphe_download_force_4k", summary = true),
-                ListPreference(
-                    "morphe_download_audio_language",
-                    tag = DownloadAudioLanguagePreference::class.java,
-                    entriesKey = null,
-                    entryValuesKey = null,
-                ),
-                NonInteractivePreference(
-                    "morphe_export_download_folder",
-                    summaryKey = null,
-                    tag = ExportFolderPreference::class.java,
-                    selectable = true
-                ),
-                SwitchPreference("morphe_external_downloader_overlay_button", summary = true),
-                TextPreference(
-                    "morphe_external_downloader_name",
-                    tag = ExternalDownloaderPreference::class.java
-                ),
-                SwitchPreference("morphe_external_downloader_quick_menu", summary = true),
-                SwitchPreference("morphe_external_downloader_mark_watched", summary = true),
-            ),
+    PreferenceScreen.DOWNLOADS.addPreferences(
+        ListPreference("morphe_download_mode"),
+        SwitchPreference("morphe_shorts_download_flyout_button", summary = true),
+        SwitchPreference("morphe_feed_download_flyout_button", summary = true),
+        // SwitchPreference("morphe_download_force_4k", summary = true),
+        ListPreference(
+            "morphe_download_audio_language",
+            tag = DownloadAudioLanguagePreference::class.java,
+            entriesKey = null,
+            entryValuesKey = null,
         ),
+        // TODO: Show the download quality note when Spoof device dimensions is ported.
+        // NonInteractivePreference("morphe_download_quality_about", tag = DownloadQualityAboutPreference::class.java),
+        NonInteractivePreference(
+            "morphe_export_download_folder",
+            summaryKey = null,
+            tag = ExportFolderPreference::class.java,
+            selectable = true
+        ),
+        SwitchPreference("morphe_external_downloader_overlay_button", summary = true),
+        TextPreference(
+            "morphe_external_downloader_name",
+            tag = ExternalDownloaderPreference::class.java
+        ),
+        SwitchPreference("morphe_external_downloader_quick_menu", summary = true),
+        SwitchPreference("morphe_external_downloader_mark_watched", summary = true),
     )
 
-    addTopControl(
-        R.layout.morphe_external_download_button,
-        R.id.morphe_external_download_button,
-        R.id.morphe_external_download_button
-    )
+    addPlayerTopButton(PlayerButton.EXTERNAL_DOWNLOAD, ExternalDownloadButton::initializeTopButton)
 
-    initializeTopControl(
-        ControlInitializer(
-            R.id.morphe_external_download_button,
-            ExternalDownloadButton::initializeLegacyButton
-        )
-    )
-
+    // Use the selected download mode for saves. Other actions still reach the native downloader.
     OfflineVideoEndpointFingerprint.hookMethod {
         before {
-            if (DownloadsPatch.inAppDownloadButtonOnClick(it.args[2] as String)) it.result = null
+            val action = it.args[3] as? Enum<*> ?: return@before
+            if (DownloadsPatch.inAppDownloadButtonOnClick(it.args[2] as String, action)) {
+                it.result = null
+            }
         }
     }
 
@@ -229,7 +215,7 @@ val Downloads = patch(
         }
     }
 
-    // Keep saved videos playable, if the server disables them when they are refreshed.
+    // Keep saved videos playable when a refresh would disable them.
     val offlineStateDefault = ::offlineStateDefaultInstance.field.get(null)!!
     ::updateOfflineVideoPolicyMethods.dexMethodList.forEach { method ->
         method.hookMethod {

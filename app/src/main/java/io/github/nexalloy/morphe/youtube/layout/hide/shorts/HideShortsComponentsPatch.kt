@@ -26,6 +26,7 @@ import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.youtube.shared.filterPushNotification
 import io.github.nexalloy.morphe.youtube.shared.pushNotificationHookPatch
 import io.github.nexalloy.patch
+import io.github.nexalloy.scopedHook
 import org.luckypray.dexkit.wrap.DexMethod
 
 val HideShortsComponents = patch(
@@ -109,6 +110,7 @@ val HideShortsComponents = patch(
                 if (is_20_51_or_greater) {
                     add(SwitchPreference("morphe_disable_shorts_horizontal_swiping"))
                 }
+                add(SwitchPreference("morphe_disable_shorts_vertical_swiping"))
                 add(SwitchPreference("morphe_hide_shorts_live_streams", titleKey = "morphe_hide_live_streams_title"))
                 if (is_20_51_or_greater) {
                     add(SwitchPreference("morphe_hide_shorts_posts"))
@@ -131,11 +133,13 @@ val HideShortsComponents = patch(
 
     addLithoFilter(ShortsFilter())
     hookLithoSpannableString(ShortsFilter::onLithoTextLoaded)
-    ShortsBottomBarContainerFingerprint.hookMethod {
+    ShortsPlayerViewCreatedFingerprint.hookMethod {
         before { ShortsActionButtonsPatch.onShortsViewCreated(it.args[0] as View) }
     }
 
     // TODO Hide sound button.
+
+    // Hide the bottom bar container of the Shorts player.
     // TODO Hide the navigation bar.
 
     // region Disable experimental Shorts flags.
@@ -176,9 +180,41 @@ val HideShortsComponents = patch(
     // endregion
 
 
+    // region Disable vertical swiping.
+
+    // Only touches see a pager that cannot scroll vertically. Scrolls that the app starts,
+    // such as autoplay going to the next Short, check the layout manager as well and still work.
+    val reelRecyclerView = RecyclerViewOnTouchEventFingerprint.method.declaringClass.classLoader!!
+        .loadClass(REEL_RECYCLER_VIEW_CLASS)
+    val layoutManager = ::shortsTouchLayoutManagerField.field
+    val canScrollVertically = ::shortsCanScrollVerticallyMethod.method
+    listOf(RecyclerViewOnInterceptTouchEventFingerprint, RecyclerViewOnTouchEventFingerprint).forEach { touchEvent ->
+        touchEvent.hookMethod(scopedHook(canScrollVertically) {
+            after {
+                val pager = outerParam.thisObject
+                if (innerDepth == 0 && !it.hasThrowable() && reelRecyclerView.isInstance(pager) &&
+                    layoutManager.get(pager) === it.thisObject
+                ) {
+                    it.result = ShortsFilter.allowVerticalSwiping(it.result as Boolean)
+                }
+            }
+        })
+    }
+
+    val refreshChild = ::swipeRefreshLayoutChildField.field
+    SwipeRefreshLayoutCanChildScrollUpFingerprint.hookMethod {
+        before {
+            if (ShortsFilter.disablePullToRefresh() && reelRecyclerView.isInstance(refreshChild.get(it.thisObject))) {
+                it.result = true
+            }
+        }
+    }
+
+    // endregion
+
     // region Filter the Shorts sequence.
 
-    // Removing live streams, posts and surveys before the player queues them avoids empty pages.
+    // Removing live streams, posts, promotions and surveys before the player queues them avoids empty pages.
     val sequenceResponse = if (is_21_23_or_greater) ReelSequenceResponseFingerprint
         else ReelSequenceResponseLegacyFingerprint
     val responseType = sequenceResponse.method.parameterTypes.first()

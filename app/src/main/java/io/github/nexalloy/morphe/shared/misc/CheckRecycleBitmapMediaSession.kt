@@ -13,6 +13,7 @@ import java.lang.reflect.Member
 
 val CheckRecycleBitmapMediaSession = patch(name = "<CheckRecycleBitmapMediaSession>") {
 
+    // YouTube 20.51 calls putBitmap even though it is outside Morphe's version matrix.
     dependsOn(fixRecycledBitmapPatch)
 
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@patch

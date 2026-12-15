@@ -2,6 +2,7 @@ package io.github.nexalloy.morphe.youtube.misc.backgroundplayback
 
 import app.morphe.extension.youtube.patches.BackgroundPlaybackPatch
 import de.robv.android.xposed.XC_MethodReplacement.returnConstant
+import io.github.nexalloy.ScopedHook
 import io.github.nexalloy.atLast
 import io.github.nexalloy.morphe.shared.misc.debugging.experimentalBooleanFeatureFlagFingerprint
 import io.github.nexalloy.morphe.shared.misc.debugging.experimentalIndexedBooleanFeatureFlagFingerprint
@@ -9,6 +10,7 @@ import io.github.nexalloy.morphe.shared.misc.settings.preference.ListPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
 import io.github.nexalloy.morphe.youtube.insertLiteralOverride
 import io.github.nexalloy.morphe.youtube.misc.playercontrols.disableNewPlayerControlsFeatureFlag
+import io.github.nexalloy.morphe.youtube.misc.playertype.PlayerTypeHook
 import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_29_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_49_or_greater
@@ -20,6 +22,7 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_36_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_42_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_46_or_greater
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
+import io.github.nexalloy.morphe.youtube.video.information.VideoInformationPatch
 import io.github.nexalloy.morphe.youtube.video.information.onCreateHook
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.patch
@@ -30,7 +33,7 @@ val BackgroundPlayback = patch(
     description = "Removes restrictions on background playback, including playing kids videos in the background.",
 ) {
 
-    dependsOn(VersionCheck)
+    dependsOn(VersionCheck, PlayerTypeHook, VideoInformationPatch)
 
     PreferenceScreen.SHORTS.addPreferences(
         SwitchPreference("morphe_shorts_disable_background_playback")
@@ -90,6 +93,49 @@ val BackgroundPlayback = patch(
                 })
             }
         }
+
+        // The media library reloads the video to recover from a playback error, such as the decoder
+        // that fails to start again after the screen is unlocked, and the reload always starts playback,
+        // even if the video was paused (https://github.com/MorpheApp/morphe-patches/issues/6154).
+        // The extension keeps the video paused under the same condition as the flag above.
+        val previousState = ::playbackPreviousStateField.field
+        val playWhenReady = ::playbackRequestedPlayWhenReadyField.field
+        val resumeAfterSeek = ::playbackResumeAfterSeekField.field
+        val recoveryCompleted = "playbackRecoveryCompleted"
+        val recoveryScope = ScopedHook().apply {
+            hookInnerMethod(
+                PlaybackRecoveryFingerprint.method,
+                before = {},
+                after = {
+                    if (innerDepth == 0 && !it.hasThrowable()) {
+                        outerParam.setObjectExtra(recoveryCompleted, true)
+                    }
+                }
+            )
+        }
+        PlaybackRecoveryReloadFingerprint.hookMethod(recoveryScope)
+
+        PlayerLoadVideoFingerprint.hookMethod {
+            before {
+                val request = it.args[0]
+                val reload = recoveryScope.outerParam.get()
+                if (reload?.getObjectExtra(recoveryCompleted) == true) {
+                    reload.setObjectExtra(recoveryCompleted, false)
+                    BackgroundPlaybackPatch.setPlaybackRecoveryRequest(request)
+                }
+                BackgroundPlaybackPatch.setPlayerLoadRequest(it.thisObject, request)
+            }
+        }
+        PlayerLoadVideoFingerprint.hookMethod(scopedHook(::playbackLoadRequestShouldPlayMethod.method) {
+            after {
+                if (innerDepth == 0 && !it.hasThrowable() && it.result == true) {
+                    val player = outerParam.thisObject
+                    val state = previousState.get(player)
+                    val wasPlaying = playWhenReady.getBoolean(state) || resumeAfterSeek.getBoolean(state)
+                    it.result = BackgroundPlaybackPatch.isPlaybackStartAllowed(player, wasPlaying)
+                }
+            }
+        })
     }
 
     // Prevents playback from pausing when the overlay video settings is invoked.

@@ -24,6 +24,52 @@ import java.lang.reflect.Modifier
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.ClassData
 
+/**
+ * Starts the live chat of a live chat renderer with the reload continuation data
+ * of its first continuation. The match at index 2 is the read of the reload continuation data.
+ */
+@StrictQuery
+internal object LiveChatControllerStartFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL, AccessFlags.DECLARED_SYNCHRONIZED),
+    returnType = "V",
+    parameters = listOf("L"),
+    filters = listOf(
+        methodCall(name = "get", parameters = listOf("I"), returnType = "Ljava/lang/Object;"),
+        opcode(Opcode.CHECK_CAST, MatchAfterWithin(4)),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterWithin(5)),
+        // Creates the continuation from the continuation data.
+        methodCall(
+            opcode = Opcode.INVOKE_STATIC,
+            parameters = listOf("Ljava/lang/Object;"),
+            location = MatchAfterWithin(6)
+        ),
+        methodCall(definingClass = "Ljava/lang/String;", name = "equals", location = MatchAfterWithin(10))
+    )
+)
+
+internal val liveChatContinuationFactory = findMethodDirect {
+    LiveChatControllerStartFingerprint.instructionMatches[3].instruction.methodRef!!
+}
+
+internal val liveChatContinuationField = findFieldDirect {
+    LiveChatControllerStartFingerprint.instructionMatches[2].instruction.fieldRef!!.type.fields.single {
+        it.type.descriptor == "Ljava/lang/String;"
+    }
+}
+
+@get:RequireAppVersion(minVersion = "21.46.000")
+internal val liveChatHeartButtonContainerMethods = findMethodListDirect {
+    Fingerprint(
+        returnType = "Landroid/view/ViewGroup;",
+        parameters = emptyList(),
+        filters = listOf(
+            resourceLiteral(ResourceType.ID, "lwe_heart_button_container"),
+            methodCall(opcode = Opcode.INVOKE_VIRTUAL, name = "findViewById"),
+            opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately())
+        )
+    ).matchAll().map { it.method }
+}
+
 internal object ParseElementFromBufferFingerprint : Fingerprint(
     parameters = listOf("L", "L", "[B", "L", "L"),
     filters = listOf(
@@ -447,3 +493,46 @@ internal object AddTimelineMarkersFingerprint : Fingerprint(
         )
     )
 )
+
+/**
+ * Binds a chip cloud renderer shown as an item of a list, such as the filter bar
+ * at the top of the search results (server A/B test).
+ * The last two matches add the chip cloud to the container of the item.
+ */
+@StrictQuery
+internal object ChipCloudPresenterBindFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("L", "Ljava/lang/Object;"),
+    filters = listOf(
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this", type = "Landroid/widget/FrameLayout;"),
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            definingClass = "Landroid/widget/FrameLayout;",
+            name = "removeAllViews",
+            location = MatchAfterWithin(2)
+        ),
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            definingClass = "Landroid/widget/HorizontalScrollView;",
+            name = "removeAllViews",
+            location = MatchAfterWithin(3)
+        ),
+        string("chipCloudController"),
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            definingClass = "Landroid/widget/FrameLayout;",
+            name = "addView",
+            parameters = listOf("Landroid/view/View;")
+        ),
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            definingClass = "Landroid/widget/FrameLayout;",
+            name = "addView",
+            parameters = listOf("Landroid/view/View;")
+        )
+    )
+)
+
+internal val chipCloudPresenterContainerField = findFieldDirect {
+    ChipCloudPresenterBindFingerprint.instructionMatches.first().instruction.fieldRef!!
+}

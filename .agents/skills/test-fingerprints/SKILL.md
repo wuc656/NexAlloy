@@ -16,9 +16,22 @@ working directory. APKs are ignored by Git; use ignored `captures/` for logs and
 temporary inspection output. Keep patched comparison APKs outside the active
 test input tree.
 
-For missing original APKs, use [download-apks](../download-apks/SKILL.md) to obtain
-the latest and Morphe supported/experimental versions, reusing its tracked
-version-name/code cache before querying APKMirror.
+Obtain missing original APKs for the versions in scope with
+[download-apks](../download-apks/SKILL.md). For upstream syncs, use the
+[version coverage defined by merge-upstream-patches](../merge-upstream-patches/SKILL.md#4-verify).
+
+## Retiring upstream versions
+
+During a Morphe sync, compare the app's `AppTarget` versions in
+`patches/src/main/kotlin/app/morphe/patches/<app>/shared/Constants.kt` at the
+previous upstream baseline and the target release. A version is retired when
+it leaves both the supported and experimental lists. Keep versions that change
+categories or remain listed for older Android releases.
+
+For each retired version, remove all of its version codes across ABI files in
+`.agents/skills/download-apks/version-codes/<package>/` and its matching APKs
+under `app/binaries/`, including inactive variants. Verify the package and exact
+version name before deleting. Report the removals with the sync.
 
 ## File names and application folders
 
@@ -91,13 +104,17 @@ python .agents/skills/merge-upstream-patches/scripts/summarize_fingerprints.py -
 ```
 
 Read the [fingerprint result analysis rules](../merge-upstream-patches/references/fingerprint-results.md)
-for the report schema, filter options, and isolated-failure handling. 
+for the report schema, filter options, and coverage checks.
 
 Check the affected final finders and their dependencies on every relevant active
 APK. Inspect the actual matched method, field, and class identities, not just test
 counts. A skipped, undiscovered, or null result is not a validated match. For
-version-specific branches, verify actual matches on both sides of the boundary;
-report missing coverage rather than inferring it from skips or absent samples.
+version-specific branches, check matches on both sides of the boundary within
+the versions in scope. Report missing coverage for those versions.
+
+When the report gives `reason: version`, name the affected fingerprint or feature
+and its version range. This skip applies only to that check. Keep testing the
+other applicable fingerprints on the APK. Never infer retirement from a skip.
 
 Reuse the general multi-version runner. Do not retain unit tests tied to a
 particular APK path, version, or obfuscated member.
