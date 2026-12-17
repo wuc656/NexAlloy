@@ -66,7 +66,7 @@ internal object InboxVisibilityEventFingerprint : Fingerprint(
  * Logger submit call inside InboxVisibilityEventFingerprint after "inbox2_vr" event construction.
  */
 val inboxVisibilityLoggerMethod = findMethodDirect {
-    val trackerMethod = InboxVisibilityEventFingerprint.run()
+    val trackerMethod = InboxVisibilityEventFingerprint()
     val code = trackerMethod.instructions.toList()
     val eventIndex = code.indexOfFirst { it.string == "inbox2_vr" }
     require(eventIndex >= 0) { "inbox2_vr string instruction not found in $trackerMethod" }

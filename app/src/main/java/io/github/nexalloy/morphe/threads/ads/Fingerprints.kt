@@ -198,7 +198,7 @@ internal object InjectedAdCheckFingerprint : Fingerprint(
  * that invokes InjectedAdCheckFingerprint.
  */
 val mediaIsAdMethod = findMethodDirect {
-    val injected = InjectedAdCheckFingerprint.run()
+    val injected = InjectedAdCheckFingerprint()
     findMethod {
         matcher {
             declaredClass(MEDIA_CLASS)
@@ -222,7 +222,7 @@ internal object PermalinkAdFetchFingerprint : Fingerprint(
 )
 
 val permalinkAdResultConstructor = findMethodDirect {
-    val fetchMethod = PermalinkAdFetchFingerprint.run()
+    val fetchMethod = PermalinkAdFetchFingerprint()
     val initInstruction = fetchMethod.instructions.firstOrNull { inst ->
         val ref = inst.methodRef ?: return@firstOrNull false
         ref.isConstructor && ref.paramTypeNames.size == 2 &&
