@@ -74,6 +74,30 @@ val lineCommunityButtonInitMethod = findMethodDirect {
     }.single()
 }
 
+/**
+ * Legacy Chats-tab header (sub-device) OpenChat button setup holding "onOpenChatHeaderButtonClicked()V".
+ */
+val lineLegacyHeaderCommunityMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            strings("onOpenChatHeaderButtonClicked()V")
+        }
+    }.single()
+}
+
+/**
+ * Visibility boolean field read right before "onOpenChatHeaderButtonClicked()V" on sub-devices.
+ */
+val lineLegacyHeaderCommunityField = io.github.nexalloy.morphe.findFieldDirect {
+    val m = lineLegacyHeaderCommunityMethod()
+    val code = m.instructions.toList()
+    val nameIdx = code.indexOfFirst { it.string == "onOpenChatHeaderButtonClicked()V" }
+    require(nameIdx > 0) { "onOpenChatHeaderButtonClicked()V not found" }
+    (nameIdx - 1 downTo 0).firstNotNullOf { i ->
+        if (code[i].opcodeEnum == Opcode.IGET_BOOLEAN) code[i].fieldRef else null
+    }
+}
+
 val lineAttachMenuServiceGateMethod = findMethodDirect {
     findMethod {
         matcher {
@@ -132,12 +156,11 @@ val lineOpenUriIntentBuilderMethod = findMethodDirect {
     findMethod {
         matcher {
             declaredClass("com.linecorp.browser.OpenUriActivity\$b")
-            name = "a"
             returnType = "android.content.Intent"
             paramCount = 8
         }
     }.single { m ->
-        m.paramTypeNames.getOrNull(3) == "com.linecorp.browser.OpenUriActivity\$a"
+        m.paramTypeNames.contains("com.linecorp.browser.OpenUriActivity\$a")
     }
 }
 
@@ -218,6 +241,17 @@ val HideLineCommunityButton = patch(
                 }
             }
         )
+    }
+    // Older sub-device Chats header (ViewModel boolean read right before "onOpenChatHeaderButtonClicked()V")
+    runCatching {
+        val visField = ::lineLegacyHeaderCommunityField.field.apply { isAccessible = true }
+        ::lineLegacyHeaderCommunityMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                val target = listOfNotNull(param.thisObject, *(param.args ?: emptyArray()))
+                    .firstOrNull { visField.declaringClass.isInstance(it) } ?: return
+                runCatching { visField.setBoolean(target, false) }
+            }
+        })
     }
 }
 
@@ -301,8 +335,12 @@ val OpenLineLinksInExternalBrowser = patch(
 
         ::lineOpenUriIntentBuilderMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (param.args.size > 3 && modeEnumClass.isInstance(param.args[3])) {
-                    param.args[3] = externalMode
+                val args = param.args ?: return
+                val modeIndex = args.indexOfFirst { modeEnumClass.isInstance(it) }.takeIf { it >= 0 }
+                    ?: (param.method as? java.lang.reflect.Method)?.parameterTypes?.indexOfFirst { it == modeEnumClass }
+                    ?: -1
+                if (modeIndex in args.indices) {
+                    args[modeIndex] = externalMode
                     Logger.printDebug { "LINE ExternalBrowser: Forced EXTERNAL_WITHOUT_CUSTOMTABS" }
                 }
             }

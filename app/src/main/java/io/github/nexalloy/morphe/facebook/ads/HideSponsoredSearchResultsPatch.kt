@@ -26,17 +26,34 @@ private val AD_ROLES = setOf(
  * Anchored via the four kept role names in the module class's own ad set initializer.
  */
 val searchModuleListConverters = findMethodListDirect {
-    val moduleClass = findMethod {
+    val roleEnum = findClass {
         matcher {
-            name = "<clinit>"
-            strings(
-                "SEARCH_ADS",
-                "DEPENDENT_SEARCH_ADS",
-                "LATE_DEPENDENT_SEARCH_ADS",
-                "TOP_POSITION_SEARCH_ADS"
-            )
+            superClass("java.lang.Enum")
+            addMethod {
+                name = "<clinit>"
+                strings(
+                    "SEARCH_ADS",
+                    "DEPENDENT_SEARCH_ADS",
+                    "LATE_DEPENDENT_SEARCH_ADS",
+                    "TOP_POSITION_SEARCH_ADS"
+                )
+            }
         }
-    }.first().declaredClass!!
+    }.single()
+
+    val moduleClass = findClass {
+        matcher {
+            addField {
+                type(roleEnum.name)
+            }
+            addField {
+                type("com.facebook.graphql.model.GraphQLStory")
+            }
+            addField {
+                type("com.google.common.collect.ImmutableSet")
+            }
+        }
+    }.single()
 
     findMethod {
         matcher {

@@ -23,11 +23,10 @@ internal object AddNewEdgeToCollectionFingerprint : Fingerprint(
 )
 
 /**
- * FeedUnitCollectionManager$onEdgeSwapped$1.run(): swaps an ad edge (pool_best_ad / hot-swap) over
- * an existing one, bypassing the funnel above.
+ * FeedUnitCollectionManager$onEdgeSwapped$1 (Runnable.run()V on <=589, Kotlin Function0.invoke()Object on 590+):
+ * swaps an ad edge (pool_best_ad / hot-swap) over an existing one, bypassing the funnel above.
  */
 internal object EdgeSwapRunFingerprint : Fingerprint(
-    returnType = "V",
     parameters = listOf(),
     strings = listOf("Edge swap dropped", "sizeBefore", "sizeAfter"),
     filters = listOf(

@@ -24,19 +24,12 @@ private val AD_MESSAGE_CODES = mapOf(
  * QuicksilverAndroid JavaScript bridge postMessage(String, String)V.
  */
 val instantGamesPostMessageMethod = findMethodDirect {
-    val bridgeClass = findClass {
-        matcher {
-            addMethod {
-                strings("getinterstitialadasync")
-            }
-        }
-    }.single()
-
-    bridgeClass.findMethod {
+    findMethod {
         matcher {
             name = "postMessage"
             returnType = "void"
             paramTypes("java.lang.String", "java.lang.String")
+            strings("getinterstitialadasync")
         }
     }.single()
 }
@@ -45,13 +38,7 @@ val instantGamesPostMessageMethod = findMethodDirect {
  * Bridge's 3-arg promise rejection method invoking the rejectPromise JSON helper.
  */
 val instantGamesRejectPromiseMethod = findMethodDirect {
-    val bridgeClass = findClass {
-        matcher {
-            addMethod {
-                strings("getinterstitialadasync")
-            }
-        }
-    }.single()
+    val bridgeClass = instantGamesPostMessageMethod().declaredClass!!
 
     val rejectHelper = findMethod {
         matcher {

@@ -7,6 +7,7 @@ package io.github.nexalloy.morphe.threads.ads
 import io.github.nexalloy.morphe.AccessFlags
 import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.Opcode
+import io.github.nexalloy.morphe.findClassDirect
 import io.github.nexalloy.morphe.findFieldDirect
 import io.github.nexalloy.morphe.findMethodDirect
 import io.github.nexalloy.morphe.findMethodListDirect
@@ -20,17 +21,48 @@ internal const val FEED_CACHE = "Lcom/instagram/barcelona/feed/data/cache/Barcel
 internal const val FEED_CACHE_CLASS = "com.instagram.barcelona.feed.data.cache.BarcelonaFeedCache"
 internal const val MEDIA = "Lcom/instagram/feed/media/Media;"
 internal const val MEDIA_CLASS = "com.instagram.feed.media.Media"
+private const val POST_TYPE_NAME = "XDTMediaDict"
+private val TREE_MODEL_PREFIX = listOf(
+    "com.facebook.pando.NodeViewScope",
+    "com.facebook.pando.TreeJNI",
+    "com.instagram.common.session.UserSession"
+)
+private val CACHE_READ_ONLY_PARAMS = setOf("long", "java.lang.String", "java.util.Set")
 internal val INJECTED_FIELD = "injected".hashCode()
 internal const val PERMALINK_AD_FETCHER = "Lcom/instagram/barcelona/sponsored/permalink/ThreadsPermalinkAdFetcher;"
 internal const val PERMALINK_ADS_PATH = "text_feed/threads_permalink_ads/"
 internal const val FOR_YOU_LOCAL_SOURCE_CLASS = "com.instagram.barcelona.feed.data.cache.ForYouFeedLocalDataSource"
 internal const val FEED_CACHE_HANDLER_CLASS = "com.instagram.barcelona.feed.data.cache.BarcelonaFeedCacheHandler"
 
-private fun MethodData.findItemClassName(): String? = instructions.firstNotNullOfOrNull { inst ->
+/**
+ * Post model class (named com.instagram.feed.media.Media <=457, obfuscated by Redex in 458+).
+ */
+val postModelClass = findClassDirect {
+    findClass {
+        matcher { className(MEDIA_CLASS) }
+    }.singleOrNull() ?: findClass {
+        matcher { usingStrings(POST_TYPE_NAME) }
+    }.single { cls ->
+        val hasTypeName = cls.methods.any { m ->
+            m.name == "getTypeName" &&
+                m.paramTypeNames.isEmpty() &&
+                m.returnTypeName == "java.lang.String" &&
+                m.instructions.any { it.string == POST_TYPE_NAME }
+        }
+        val hasTreeCtor = cls.methods.any { m ->
+            m.name == "<init>" &&
+                m.paramTypeNames.size > TREE_MODEL_PREFIX.size &&
+                m.paramTypeNames.take(TREE_MODEL_PREFIX.size) == TREE_MODEL_PREFIX
+        }
+        hasTypeName && hasTreeCtor
+    }
+}
+
+private fun MethodData.findItemClassName(mediaClassName: String): String? = instructions.firstNotNullOfOrNull { inst ->
     inst.methodRef?.takeIf { ref ->
-        ref.returnTypeName == MEDIA_CLASS &&
+        ref.returnTypeName == mediaClassName &&
             ref.paramTypeNames.isEmpty() &&
-            ref.declaredClassName != MEDIA_CLASS
+            ref.declaredClassName != mediaClassName
     }?.declaredClassName
 }
 
@@ -68,14 +100,6 @@ val forYouListWriteMethods = findMethodListDirect {
     val merge = feedPageMergeMethod()
     val continuationType = merge.paramTypeNames.firstOrNull { it.contains("Continuation") }
         ?: merge.paramTypeNames.getOrNull(6)
-    val allowedBesides = buildSet {
-        merge.paramTypeNames.firstOrNull()?.let(::add)
-        add("java.lang.Integer")
-        add("kotlin.jvm.functions.Function0")
-        add("boolean")
-        add("java.util.List")
-        continuationType?.let(::add)
-    }
     findMethod {
         matcher {
             declaredClass(FEED_CACHE_CLASS)
@@ -87,7 +111,8 @@ val forYouListWriteMethods = findMethodListDirect {
             m.descriptor != merge.descriptor &&
             m.paramTypeNames.count { it == "java.util.List" } == 1 &&
             (continuationType == null || m.paramTypeNames.count { it == continuationType } == 1) &&
-            m.paramTypeNames.all { it in allowedBesides }
+            m.paramTypeNames.none { it in CACHE_READ_ONLY_PARAMS } &&
+            m.paramTypeNames.count { it == "int" } <= 1
     }
 }
 
@@ -95,7 +120,8 @@ val forYouListWriteMethods = findMethodListDirect {
  * Single-item suspend writes in BarcelonaFeedCache (add/insert after/swap single feed item).
  */
 val forYouItemWriteMethods = findMethodListDirect {
-    val itemClass = feedPageMergeMethod().findItemClassName() ?: return@findMethodListDirect emptyList()
+    val mediaClassName = postModelClass().name
+    val itemClass = feedPageMergeMethod().findItemClassName(mediaClassName) ?: return@findMethodListDirect emptyList()
     findMethod {
         matcher {
             declaredClass(FEED_CACHE_CLASS)
@@ -136,10 +162,59 @@ val forYouDoneUnitField = findFieldDirect {
     common ?: perMethod.flatten().first()
 }
 
+private fun MethodData.hasNoPageCheck(): Boolean {
+    val code = instructions.toList()
+    return (0 until code.lastIndex).any { i ->
+        code[i].opcodeEnum == Opcode.CHECK_CAST && code[i + 1].opcodeEnum == Opcode.IF_EQZ
+    }
+}
+
 /**
  * For You standalone single-ad insert method taking an object holding the item and an int position.
+ * Supports <=455 inline caller, 456-458 BarcelonaFeedCacheHandler override, and 459+ BarcelonaFeedCache insert.
  */
 val forYouAdInsertMethod = findMethodDirect {
+    val sourceClass = findClass { matcher { className(FOR_YOU_LOCAL_SOURCE_CLASS) } }.singleOrNull()
+    val handlerClass = findClass { matcher { className(FEED_CACHE_HANDLER_CLASS) } }.singleOrNull()
+    if (sourceClass != null && handlerClass != null) {
+        val declared = (listOf(sourceClass) + sourceClass.interfaces).flatMap { it.methods }.filter { m ->
+            m.returnTypeName == "java.lang.Integer" &&
+                m.paramTypeNames.size == 2 &&
+                m.paramTypeNames[1] == "int" &&
+                !m.paramTypeNames[0].startsWith("[")
+        }.distinctBy { it.name + it.paramTypeNames.joinToString() }.firstOrNull()
+        if (declared != null) {
+            val override = handlerClass.methods.firstOrNull { m ->
+                m.name == declared.name &&
+                    m.returnTypeName == "java.lang.Integer" &&
+                    m.paramTypeNames == declared.paramTypeNames
+            }
+            if (override != null) {
+                if (override.hasNoPageCheck()) {
+                    return@findMethodDirect override
+                }
+                val forwardedRef = override.invokes.firstOrNull { ref ->
+                    ref.declaredClassName == FEED_CACHE_CLASS &&
+                        ref.returnTypeName == "java.lang.Integer" &&
+                        ref.paramTypeNames == declared.paramTypeNames
+                }
+                if (forwardedRef != null) {
+                    val cacheInsert = findMethod {
+                        matcher {
+                            declaredClass(FEED_CACHE_CLASS)
+                            name = forwardedRef.name
+                            returnType = "java.lang.Integer"
+                            paramTypes(*declared.paramTypeNames.toTypedArray())
+                        }
+                    }.singleOrNull()
+                    if (cacheInsert != null) {
+                        return@findMethodDirect cacheInsert
+                    }
+                }
+            }
+        }
+    }
+
     findClass {
         matcher {
             addField { type = FOR_YOU_LOCAL_SOURCE_CLASS }
@@ -199,9 +274,10 @@ internal object InjectedAdCheckFingerprint : Fingerprint(
  */
 val mediaIsAdMethod = findMethodDirect {
     val injected = InjectedAdCheckFingerprint()
+    val mediaClassName = postModelClass().name
     findMethod {
         matcher {
-            declaredClass(MEDIA_CLASS)
+            declaredClass(mediaClassName)
             returnType = "boolean"
             paramCount = 0
         }
@@ -213,10 +289,9 @@ val mediaIsAdMethod = findMethodDirect {
 
 /**
  * PermalinkAdFetchFingerprint:
- * Fetches ads for an opened post's replies.
+ * Fetches ads for an opened post's replies (<=457 ThreadsPermalinkAdFetcher, 458+ RestPermalinkAdsRemoteDataSource).
  */
 internal object PermalinkAdFetchFingerprint : Fingerprint(
-    definingClass = PERMALINK_AD_FETCHER,
     returnType = "Ljava/lang/Object;",
     strings = listOf(PERMALINK_ADS_PATH)
 )

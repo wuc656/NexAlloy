@@ -29,24 +29,32 @@ val lineUnsentGuardCheckMethod = findMethodDirect {
         }
     }.single()
 
-    val code = dbWrite.instructions.toList()
-    val guardCall = (0 until code.size - 3).firstNotNullOf { i ->
-        if (code[i].opcodeEnum != Opcode.INVOKE_VIRTUAL) return@firstNotNullOf null
-        val ref = code[i].methodRef ?: return@firstNotNullOf null
-        if (ref.returnTypeName == "boolean" &&
-            ref.paramTypeNames.isEmpty() &&
-            code[i + 1].opcodeEnum == Opcode.MOVE_RESULT &&
-            code[i + 2].opcodeEnum == Opcode.IF_EQZ &&
-            (code[i + 3].opcodeEnum == Opcode.GOTO ||
-                code[i + 3].opcodeEnum == Opcode.GOTO_16 ||
-                code[i + 3].opcodeEnum == Opcode.GOTO_32)
-        ) {
-            ref
-        } else {
-            null
+    dbWrite.invokes.firstOrNull { ref ->
+        ref.name == "isUnsentMessage" && ref.returnTypeName == "boolean" && ref.paramTypeNames.isEmpty()
+    } ?: run {
+        val code = dbWrite.instructions.toList()
+        (0 until code.size - 2).firstNotNullOf { i ->
+            if (code[i].opcodeEnum != Opcode.INVOKE_VIRTUAL) return@firstNotNullOf null
+            val ref = code[i].methodRef ?: return@firstNotNullOf null
+            val branch = code[i + 2].opcodeEnum
+            val matchesBranch = branch == Opcode.IF_NEZ || (
+                branch == Opcode.IF_EQZ && i + 3 < code.size && (
+                    code[i + 3].opcodeEnum == Opcode.GOTO ||
+                        code[i + 3].opcodeEnum == Opcode.GOTO_16 ||
+                        code[i + 3].opcodeEnum == Opcode.GOTO_32
+                    )
+                )
+            if (ref.returnTypeName == "boolean" &&
+                ref.paramTypeNames.isEmpty() &&
+                code[i + 1].opcodeEnum == Opcode.MOVE_RESULT &&
+                matchesBranch
+            ) {
+                ref
+            } else {
+                null
+            }
         }
     }
-    guardCall
 }
 
 val lineReadManagerOpenWrapperMethod = findMethodDirect {

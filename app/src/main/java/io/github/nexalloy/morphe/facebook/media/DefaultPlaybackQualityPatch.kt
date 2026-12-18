@@ -14,14 +14,6 @@ internal object HeroSetCustomQualityFingerprint : Fingerprint(
     strings = listOf("HeroServicePlayer.setCustomQualityInternal")
 )
 
-/**
- * Fingerprint matching the DASH format evaluator which takes AbrContextAwareConfiguration in constructor.
- */
-internal object FormatEvaluatorFingerprint : Fingerprint(
-    returnType = "V",
-    strings = listOf("AbrContextAwareConfiguration")
-)
-
 val DefaultPlaybackQuality = patch(
     name = "Default playback quality",
     description = "Plays videos, reels and video stories at the quality you choose in Hushfacebook's settings.",

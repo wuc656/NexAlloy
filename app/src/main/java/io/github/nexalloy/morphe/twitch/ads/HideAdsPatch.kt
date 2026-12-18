@@ -16,7 +16,7 @@ val BlockLiveAds = patch(
     use = true
 ) {
     try {
-        val proxyUrl = "https://lb-as.cdn-perfprod.com/live/"
+        val proxyUrl = "https://as.luminous.dev/live/"
         ::LiveManifestUrlBuilderFingerprint.hookMethod(object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 val origUri = param.result as? Uri ?: return

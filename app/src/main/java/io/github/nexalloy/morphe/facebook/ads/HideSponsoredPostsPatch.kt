@@ -113,18 +113,42 @@ val HideSponsoredPosts = patch(
         }
     }
 
+    fun extractEdge(task: Any): Any? {
+        val cls = edgeClass ?: return null
+        for (field in task.javaClass.declaredFields) {
+            field.isAccessible = true
+            val value = runCatching { field.get(task) }.getOrNull() ?: continue
+            if (cls.isInstance(value)) return value
+            val typeName = value.javaClass.name
+            if (typeName.startsWith("java.") || typeName.startsWith("android.") || typeName.startsWith("kotlin.")) continue
+            val zeroArgGetters = value.javaClass.declaredMethods.filter { m ->
+                m.parameterTypes.isEmpty() && (m.returnType == cls || m.returnType == Any::class.java)
+            }
+            if (zeroArgGetters.size <= 2) {
+                for (getter in zeroArgGetters) {
+                    getter.isAccessible = true
+                    val nested = runCatching { getter.invoke(value) }.getOrNull()
+                    if (cls.isInstance(nested)) return nested
+                }
+            }
+        }
+        return null
+    }
+
     runCatching {
+        val unitInstance = runCatching {
+            classLoader.loadClass("kotlin.Unit").getField("INSTANCE").get(null)
+        }.getOrNull()
+
         EdgeSwapRunFingerprint.hookMethod {
             before { param ->
-                val runnable = param.thisObject ?: return@before
-                val edge = runnable.javaClass.declaredFields.mapNotNull {
-                    it.isAccessible = true
-                    runCatching { it.get(runnable) }.getOrNull()
-                }.firstOrNull { edgeClass?.isInstance(it) == true }
+                val task = param.thisObject ?: return@before
+                val edge = extractEdge(task) ?: return@before
 
                 if (isAd(edge)) {
                     Logger.printDebug { "Block sponsored edge swap" }
-                    param.result = null // Skip the run() execution
+                    val returnsVoid = (param.method as? Method)?.returnType == Void.TYPE
+                    param.result = if (returnsVoid) null else unitInstance
                 }
             }
         }

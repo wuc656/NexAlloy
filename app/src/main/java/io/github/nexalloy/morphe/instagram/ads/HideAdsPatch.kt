@@ -23,8 +23,14 @@ val HideInstagramAds = patch(
     }
 
     // 2. Filter server-embedded sponsored posts and ad pivots from parsed feed items (Instagram 450+)
-    val mediaClass: Class<*>? = runCatching { classLoader.loadClass("com.instagram.feed.media.Media") }.getOrNull()
+    val mediaClass: Class<*>? = runCatching { ::mediaModelClass.clazz }.getOrNull()
     val adDetailsMethod: Method? = runCatching { ::mediaAdDetailsGetter.method.apply { isAccessible = true } }.getOrNull()
+    val adDetailsHolderField: Field? = if (adDetailsMethod == null) {
+        runCatching { ::mediaAdDetailsHolderField.field.apply { isAccessible = true } }.getOrNull()
+    } else null
+    val adDetailsValueField: Field? = if (adDetailsMethod == null) {
+        runCatching { ::mediaAdDetailsValueField.field.apply { isAccessible = true } }.getOrNull()
+    } else null
     var postField: Field? = null
     var kindField: Field? = null
     var itemResolved = false
@@ -59,8 +65,14 @@ val HideInstagramAds = patch(
 
                 // Check if item's Media post carries "injected" ad details
                 val post = runCatching { postField?.get(item) }.getOrNull()
-                if (post != null && adDetailsMethod != null) {
-                    val details = runCatching { adDetailsMethod!!.invoke(post) }.getOrNull()
+                if (post != null) {
+                    val details = when {
+                        adDetailsMethod != null -> runCatching { adDetailsMethod.invoke(post) }.getOrNull()
+                        adDetailsHolderField != null && adDetailsValueField != null -> runCatching {
+                            adDetailsHolderField.get(post)?.let { holder -> adDetailsValueField.get(holder) }
+                        }.getOrNull()
+                        else -> null
+                    }
                     if (details != null) {
                         Logger.printDebug { "HushGram: Dropped server-embedded sponsored post from parsed feed" }
                         param.result = null

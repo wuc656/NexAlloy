@@ -16,30 +16,37 @@ val fbRefreshForRevisitMethod = findMethodDirect {
     findMethod {
         matcher {
             name = "refreshForRevisit"
-            returnType = "boolean"
-            paramTypes("boolean", "boolean", "boolean", "int", "java.lang.String", "boolean")
         }
-    }.single()
+    }.single { m ->
+        !Modifier.isAbstract(m.modifiers) &&
+            m.paramTypeNames.size in 5..6 &&
+            m.paramTypeNames.take(5) == listOf("boolean", "boolean", "boolean", "int", "java.lang.String") &&
+            (m.returnTypeName == "boolean" || m.returnTypeName == "void")
+    }
 }
 
 val fbWarmStartRefreshMethod = findMethodDirect {
     findMethod {
         matcher {
             returnType = "int"
-            paramTypes("java.lang.String")
             strings("maybeRefreshForWarmStart", "doHeadLoadOnEmptyFeed")
         }
-    }.single()
+    }.single { m ->
+        !Modifier.isAbstract(m.modifiers) &&
+            m.paramTypeNames.lastOrNull() == "java.lang.String"
+    }
 }
 
 val fbWarmStartIsEmptyMethod = findMethodDirect {
     val warmStart = findMethod {
         matcher {
             returnType = "int"
-            paramTypes("java.lang.String")
             strings("maybeRefreshForWarmStart", "doHeadLoadOnEmptyFeed")
         }
-    }.single()
+    }.single { m ->
+        !Modifier.isAbstract(m.modifiers) &&
+            m.paramTypeNames.lastOrNull() == "java.lang.String"
+    }
     warmStart.invokes.first { ref ->
         ref.declaredClassName == warmStart.declaredClassName &&
             ref.returnTypeName == "boolean" &&
@@ -113,13 +120,15 @@ val BlockFeedAutoRefresh = patch(
 
     // 3. Block automatic refreshForRevisit on onResume / onAppForeground
     runCatching {
+        val revisitMethod = ::fbRefreshForRevisitMethod.method
+        val returnsVoid = revisitMethod.returnType == Void.TYPE
         ::fbRefreshForRevisitMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_FEED_AUTO_REFRESH, true)) return
                 val reason = param.args.getOrNull(4) as? String
                 if (reason in AUTOMATIC_REASONS) {
                     Logger.printDebug { "BlockFeedAutoRefresh: Skipped revisit refresh ($reason)" }
-                    param.result = false
+                    param.result = if (returnsVoid) null else false
                 }
             }
         })

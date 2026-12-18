@@ -32,7 +32,7 @@ val HideThreadsAds = patch(
         ::adInjectorFingerprint.hookMethod(XC_MethodReplacement.returnConstant(false))
     }
 
-    var mediaClass: Class<*>? = null
+    var mediaClass: Class<*>? = runCatching { ::postModelClass.clazz }.getOrNull()
     var cachedMediaGetter: Method? = null
     var cachedUnitTypeField: Field? = null
     var unitTypeFieldResolved = false
@@ -49,9 +49,11 @@ val HideThreadsAds = patch(
         if (resolved) return
         resolved = true
         try {
-            mediaClass = classLoader.loadClass(MEDIA_CLASS)
+            if (mediaClass == null) {
+                mediaClass = runCatching { classLoader.loadClass(MEDIA_CLASS) }.getOrNull()
+            }
             if (cachedIsAdMethod == null) {
-                for (m in mediaClass!!.declaredMethods) {
+                for (m in mediaClass?.declaredMethods.orEmpty()) {
                     if (m.returnType == java.lang.Boolean.TYPE && m.parameterTypes.isEmpty() && !Modifier.isStatic(m.modifiers)) {
                         if (m.name == "DKT") {
                             m.isAccessible = true

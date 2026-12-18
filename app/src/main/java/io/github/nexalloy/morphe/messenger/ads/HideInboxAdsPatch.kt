@@ -29,9 +29,9 @@ val HideInboxAds = patch(
             item.javaClass.superclass?.name == INBOX_ADS_ITEM_CLASS
     }
 
-    // 1. Filter InboxAdsItem entries from ItemListProcessorInterfaceSpec.processItems
+    // 1. Filter InboxAdsItem entries from ItemListProcessorInterfaceSpec dispatchers
     runCatching {
-        InboxAdsProcessorFingerprint.hookMethod(object : XC_MethodHook() {
+        val processorHook = object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 val list = param.result as? List<*> ?: return
                 if (list.isEmpty()) return
@@ -45,7 +45,10 @@ val HideInboxAds = patch(
                     filteredList
                 }
             }
-        })
+        }
+        ::inboxAdsProcessorMethods.dexMethodList.forEach { method ->
+            runCatching { method.hookMethod(processorHook) }
+        }
     }
 
     // 1b. Legacy Messenger (<=585) inbox ads supplier
@@ -53,9 +56,9 @@ val HideInboxAds = patch(
         LoadInboxAdsFingerprint.hookMethod(XC_MethodReplacement.DO_NOTHING)
     }
 
-    // 2. Block click-to-message ad entry event ("ad_id", "page_id")
+    // 2. Block click-to-message ad entry event ("ad_id" + "page_id" / "ad_impression_client_token")
     runCatching {
-        AdEntryEventFingerprint.hookMethod(XC_MethodReplacement.DO_NOTHING)
+        ::adEntryEventMethod.hookMethod(XC_MethodReplacement.DO_NOTHING)
     }
 
     // 3. Block InboxCustomizedImpressionTracker ("inbox2_vr") submission while keeping tracker state and ReqContext close

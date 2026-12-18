@@ -1,76 +1,66 @@
 package io.github.nexalloy.morphe.facebook.reels
 
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import app.morphe.extension.shared.Logger
+import de.robv.android.xposed.XC_MethodHook
 import io.github.nexalloy.morphe.facebook.settings.FacebookSettings
 import io.github.nexalloy.morphe.findMethodDirect
+import io.github.nexalloy.morphe.findMethodListDirect
 import io.github.nexalloy.morphe.strings
 import io.github.nexalloy.patch
-import io.github.nexalloy.scopedHook
 
-val fbReelsPipTabArmHelperMethod = findMethodDirect {
-    val tabArm = findMethod {
+/**
+ * ReelsPipUtil's main PiP eligibility check (`(Activity, ...) -> boolean` calling PackageManager.hasSystemFeature).
+ */
+val fbReelsPipCheckMethod = findMethodDirect {
+    val utilClass = findClass {
         matcher {
-            returnType = "void"
-            strings("ai_styles_drafts", "ai_styles_receiver", "fb_shorts_viewer")
+            addMethod {
+                strings("fb_shorts_viewer_pip")
+            }
         }
     }.single()
-    tabArm.invokes.last {
-        it.declaredClassName == tabArm.declaredClassName &&
-            it.returnTypeName == "boolean" &&
-            it.paramTypeNames.size == 1
+
+    utilClass.methods.single { m ->
+        m.returnTypeName == "boolean" &&
+            m.paramTypeNames.firstOrNull() == "android.app.Activity" &&
+            m.invokes.any {
+                it.declaredClassName == "android.content.pm.PackageManager" &&
+                    it.name == "hasSystemFeature"
+            }
     }
 }
 
-val fbReelsPipPlayArmMethod = findMethodDirect {
+/**
+ * Surface gates guarding Reels tab / VideoHome PiP eligibility:
+ * 1) Reels tab arming step's static 1-arg surface gate (`LX/06sy;.A01`)
+ * 2) VideoHome `shouldEnablePipForCurrentSurface(...)` if present
+ */
+val fbReelsPipSurfaceGateMethods = findMethodListDirect {
+    val results = mutableListOf<org.luckypray.dexkit.result.MethodData>()
+
+    val tabArm = findMethod {
+        matcher {
+            returnType = "void"
+            strings("ai_styles_drafts", "ai_styles_receiver")
+        }
+    }.firstOrNull()
+    tabArm?.invokes?.firstOrNull { ref ->
+        ref.declaredClassName == tabArm.declaredClassName &&
+            ref.returnTypeName == "boolean" &&
+            ref.paramTypeNames.size == 1 &&
+            ref.paramTypeNames[0] != "android.app.Activity"
+    }?.let { results += it }
+
     findMethod {
         matcher {
-            returnType = "void"
-            strings("VideoHomeDataControllerImpl.onLeaveFbShortsAdsView", "UNIFIED_PLAYER_VDD_IN_WARION")
+            name = "shouldEnablePipForCurrentSurface"
+            returnType = "boolean"
         }
-    }.single()
-}
+    }.forEach { results += it }
 
-val fbReelsPipSurfaceCheckMethods = io.github.nexalloy.morphe.findMethodListDirect {
-    val tabArm = findMethod {
-        matcher {
-            returnType = "void"
-            strings("ai_styles_drafts", "ai_styles_receiver", "fb_shorts_viewer")
-        }
-    }.single()
-    val playArm = findMethod {
-        matcher {
-            returnType = "void"
-            strings("VideoHomeDataControllerImpl.onLeaveFbShortsAdsView", "UNIFIED_PLAYER_VDD_IN_WARION")
-        }
-    }.single()
-
-    fun org.luckypray.dexkit.result.MethodData.findSurfaceCheck(): org.luckypray.dexkit.result.MethodData? =
-        invokes.lastOrNull {
-            it.returnTypeName == "boolean" &&
-                it.paramTypeNames.size == 3 &&
-                it.paramTypeNames[1] == "kotlin.jvm.functions.Function0" &&
-                it.paramTypeNames[2] == "kotlin.jvm.functions.Function0"
-        }
-
-    val results = mutableListOf<org.luckypray.dexkit.result.MethodData>()
-    playArm.findSurfaceCheck()?.let { results += it }
-
-    val tabHelperRef = tabArm.invokes.lastOrNull {
-        it.declaredClassName == tabArm.declaredClassName &&
-            it.returnTypeName == "boolean" &&
-            it.paramTypeNames.size == 1
-    }
-    if (tabHelperRef != null) {
-        val tabHelper = findMethod {
-            matcher {
-                declaredClass(tabHelperRef.declaredClassName)
-                name = tabHelperRef.name
-                returnType = "boolean"
-                paramTypes(*tabHelperRef.paramTypeNames.toTypedArray())
-            }
-        }.singleOrNull()
-        tabHelper?.findSurfaceCheck()?.let { results += it }
-    }
     results.distinctBy { it.descriptor }
 }
 
@@ -79,19 +69,32 @@ val ReelsPip = patch(
     description = "Keeps vertical reels playing in a small window when leaving Facebook from the Reels tab (Android 12+).",
 ) {
     runCatching {
-        val checks = ::fbReelsPipSurfaceCheckMethods.dexMethodList
-        if (checks.isEmpty()) return@runCatching
-        val hook = scopedHook(checks.first().toMethod()) {
-            before { param ->
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_REELS_PIP, true)) return@before
-                Logger.printDebug { "ReelsPip: Enabled Reels PiP surface check" }
+        ::fbReelsPipCheckMethod.hookMethod(object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_REELS_PIP, true)) return
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+                val activity = param.args?.firstOrNull() as? Activity ?: return
+                val hasFeature = runCatching {
+                    activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+                }.getOrDefault(false)
+                if (hasFeature) {
+                    Logger.printDebug { "ReelsPip: Enabled Reels PiP eligibility check" }
+                    param.result = true
+                }
+            }
+        })
+    }
+
+    runCatching {
+        val gateHook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_REELS_PIP, true)) return
+                Logger.printDebug { "ReelsPip: Enabled Reels PiP surface gate" }
                 param.result = true
             }
         }
-        // Scope on play arm directly
-        ::fbReelsPipPlayArmMethod.hookMethod(hook)
-
-        // Scope on tab arm's helper
-        ::fbReelsPipTabArmHelperMethod.hookMethod(hook)
+        ::fbReelsPipSurfaceGateMethods.dexMethodList.forEach { method ->
+            runCatching { method.hookMethod(gateHook) }
+        }
     }
 }

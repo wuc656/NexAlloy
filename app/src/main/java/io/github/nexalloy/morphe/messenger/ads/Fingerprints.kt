@@ -1,9 +1,12 @@
 package io.github.nexalloy.morphe.messenger.ads
 
+import io.github.nexalloy.RequireAppVersion
 import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.Opcode
 import io.github.nexalloy.morphe.findMethodDirect
+import io.github.nexalloy.morphe.findMethodListDirect
 import io.github.nexalloy.morphe.opcodeEnum
+import io.github.nexalloy.morphe.string
 import io.github.nexalloy.morphe.strings
 import java.lang.reflect.Modifier
 
@@ -12,23 +15,28 @@ internal const val IMMUTABLE_LIST_DESC = "Lcom/google/common/collect/ImmutableLi
 internal const val INBOX_ADS_ITEM_CLASS = "com.facebook.messaging.business.inboxads.common.InboxAdsItem"
 
 /**
- * Messenger ItemListProcessor ads filter method fingerprint.
- * Finds the method processing inbox items: returns ImmutableList, takes (..., ImmutableList, String),
- * containing strings "messaging.inbox.itemlistprocessor.ItemListProcessorInterfaceSpec", "processItems", "new_friend_bump_threads".
+ * Messenger ItemListProcessor ads filter dispatchers.
+ * Matches concrete methods returning ImmutableList, taking (..., ImmutableList, String),
+ * and containing "messaging.inbox.itemlistprocessor.ItemListProcessorInterfaceSpec".
  */
-internal object InboxAdsProcessorFingerprint : Fingerprint(
-    returnType = IMMUTABLE_LIST_DESC,
-    parameters = listOf("L", IMMUTABLE_LIST_DESC, "Ljava/lang/String;"),
-    strings = listOf(
-        "messaging.inbox.itemlistprocessor.ItemListProcessorInterfaceSpec",
-        "processItems",
-        "new_friend_bump_threads"
-    )
-)
+val inboxAdsProcessorMethods = findMethodListDirect {
+    findMethod {
+        matcher {
+            returnType = IMMUTABLE_LIST_CLASS
+            strings("messaging.inbox.itemlistprocessor.ItemListProcessorInterfaceSpec")
+        }
+    }.filter { m ->
+        !Modifier.isAbstract(m.modifiers) &&
+            m.paramTypeNames.size >= 3 &&
+            m.paramTypeNames[m.paramTypeNames.size - 2] == IMMUTABLE_LIST_CLASS &&
+            m.paramTypeNames.last() == "java.lang.String"
+    }
+}
 
 /**
  * Legacy Messenger (<=585) inbox ads item supplier.
  */
+@RequireAppVersion(maxVersion = "585.99.99.99.99")
 internal object LoadInboxAdsFingerprint : Fingerprint(
     definingClass = "Lcom/facebook/messaging/business/inboxads/plugins/inboxads/itemsupplier/InboxAdsItemSupplierImplementation;",
     returnType = "V",
@@ -36,21 +44,22 @@ internal object LoadInboxAdsFingerprint : Fingerprint(
 )
 
 /**
- * Click-to-message ad entry event logger ("ad_id", "page_id").
+ * Click-to-message ad entry event logger ("ad_id" + "page_id" or 588+ "ad_impression_client_token").
  */
-internal object AdEntryEventFingerprint : Fingerprint(
-    isStatic = true,
-    returnType = "V",
-    parameters = listOf(
-        "L",
-        "Lcom/facebook/auth/usersession/FbUserSession;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;"
-    ),
-    strings = listOf("ad_id", "page_id")
-)
+val adEntryEventMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            returnType = "void"
+            paramCount = 6
+            strings("ad_id")
+        }
+    }.first { m ->
+        Modifier.isStatic(m.modifiers) &&
+            m.paramTypeNames.getOrNull(1) == "com.facebook.auth.usersession.FbUserSession" &&
+            m.paramTypeNames.drop(2).all { it == "java.lang.String" } &&
+            m.instructions.any { it.string == "page_id" || it.string == "ad_impression_client_token" }
+    }
+}
 
 /**
  * InboxCustomizedImpressionTracker ("inbox2_vr") visibility callback.
@@ -71,13 +80,28 @@ val inboxVisibilityLoggerMethod = findMethodDirect {
     val eventIndex = code.indexOfFirst { it.string == "inbox2_vr" }
     require(eventIndex >= 0) { "inbox2_vr string instruction not found in $trackerMethod" }
 
-    code.drop(eventIndex + 1).firstNotNullOf { inst ->
+    val eventTypeName = (maxOf(0, eventIndex - 4)..minOf(code.lastIndex, eventIndex + 4))
+        .firstNotNullOfOrNull { idx ->
+            code[idx].takeIf { it.opcodeEnum == Opcode.NEW_INSTANCE }?.classRef?.name
+        }
+
+    val afterCalls = code.drop(eventIndex + 1).mapNotNull { inst ->
         if (inst.opcodeEnum != Opcode.INVOKE_VIRTUAL && inst.opcodeEnum != Opcode.INVOKE_VIRTUAL_RANGE) {
-            return@firstNotNullOf null
+            return@mapNotNull null
         }
         inst.methodRef?.takeIf { ref ->
             ref.paramTypeNames.size == 1 && ref.returnTypeName == "void"
         }
+    }
+
+    if (eventTypeName != null) {
+        afterCalls.firstOrNull { ref ->
+            ref.declaredClassName != eventTypeName && ref.paramTypeNames[0] == eventTypeName
+        } ?: afterCalls.firstOrNull { ref ->
+            ref.declaredClassName != eventTypeName
+        } ?: afterCalls.first()
+    } else {
+        afterCalls.first()
     }
 }
 

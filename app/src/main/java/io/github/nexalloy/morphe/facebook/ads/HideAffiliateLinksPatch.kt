@@ -6,7 +6,9 @@ import de.robv.android.xposed.XposedBridge
 import io.github.nexalloy.morphe.Opcode
 import io.github.nexalloy.morphe.facebook.settings.FacebookSettings
 import io.github.nexalloy.morphe.findMethodDirect
+import io.github.nexalloy.morphe.findMethodListDirect
 import io.github.nexalloy.morphe.opcodeEnum
+import io.github.nexalloy.morphe.string
 import io.github.nexalloy.morphe.strings
 import io.github.nexalloy.patch
 import java.lang.reflect.Modifier
@@ -43,9 +45,10 @@ val affiliateFeedFooterIdMethod = findMethodDirect {
 }
 
 /**
- * Matches the static boolean predicate gating AFFILIATE_EYEBROW overlay insertion on Reels.
+ * Matches the static boolean predicate(s) gating AFFILIATE_EYEBROW overlay insertion on Reels
+ * (including 585..590+ sibling predicates such as hasAffiliateRecPill).
  */
-val reelAffiliateCardPredicateMethod = findMethodDirect {
+val reelAffiliateCardPredicateMethods = findMethodListDirect {
     val overlayEnum = findClass {
         matcher {
             superClass("java.lang.Enum")
@@ -75,24 +78,69 @@ val reelAffiliateCardPredicateMethod = findMethodDirect {
         }
     }
 
-    val predicateRef = holding.firstNotNullOf { m ->
+    val found = mutableListOf<org.luckypray.dexkit.result.MethodData>()
+    for (m in holding) {
         val code = m.instructions.toList()
-        var found: org.luckypray.dexkit.result.MethodData? = null
-        for (i in 3 until code.lastIndex) {
+        for (i in 0 until code.lastIndex) {
             if (code[i].opcodeEnum != Opcode.SGET_OBJECT) continue
             if (code[i].fieldRef?.descriptor != eyebrowField.descriptor) continue
             if (code[i + 1].methodRef?.name != "add") continue
-            if (code[i - 2].opcodeEnum != Opcode.MOVE_RESULT || code[i - 1].opcodeEnum != Opcode.IF_EQZ) continue
-            val call = code[i - 3].methodRef ?: continue
-            if (call.returnTypeName == "boolean" && Modifier.isStatic(call.modifiers)) {
-                found = call
-                break
+            for (j in i - 1 downTo maxOf(0, i - 25)) {
+                val inst = code[j]
+                if (inst.opcodeEnum == Opcode.SGET_OBJECT && inst.fieldRef?.declaredClassName == overlayEnum.name) break
+                val call = inst.methodRef ?: continue
+                if (call.name == "add") break
+                if ((inst.opcodeEnum == Opcode.INVOKE_STATIC || inst.opcodeEnum == Opcode.INVOKE_STATIC_RANGE) &&
+                    call.returnTypeName == "boolean" &&
+                    Modifier.isStatic(call.modifiers)
+                ) {
+                    found += call
+                }
             }
         }
-        found
     }
+    found.distinctBy { it.descriptor }
+}
 
-    predicateRef
+/**
+ * 586+ comment sheet indicator-pill descriptor table (`static (int) -> PluginDescriptor`) referencing
+ * OrganicAffiliateFloatingCtaPlugin when no direct static helper remains on the plugin class itself.
+ */
+val commentAffiliateGateMethods = findMethodListDirect {
+    val pluginClass = findClass {
+        matcher {
+            className(AFFILIATE_PLUGIN)
+        }
+    }.singleOrNull() ?: return@findMethodListDirect emptyList()
+    val hasLegacyStaticReader = pluginClass.methods.any { m ->
+        Modifier.isStatic(m.modifiers) &&
+            m.paramTypeNames.isNotEmpty() &&
+            !m.returnTypeName.let { it == "void" || it in setOf("int", "long", "float", "double", "char", "byte", "short") }
+    }
+    if (hasLegacyStaticReader) return@findMethodListDirect emptyList()
+
+    val table = findMethod {
+        matcher {
+            returnType = "java.lang.String"
+            paramTypes("int")
+            strings(AFFILIATE_PLUGIN)
+        }
+    }.firstOrNull { Modifier.isStatic(it.modifiers) }
+        ?: findMethod {
+            matcher {
+                paramTypes("int")
+                addUsingField {
+                    declaredClass(AFFILIATE_PLUGIN)
+                }
+            }
+        }.firstOrNull { Modifier.isStatic(it.modifiers) && it.returnTypeName != "void" }
+        ?: return@findMethodListDirect emptyList()
+
+    val gateClass = findClass { matcher { className(table.declaredClassName) } }.single()
+    val gates = gateClass.methods.filter { m ->
+        Modifier.isStatic(m.modifiers) && m.returnTypeName == "boolean" && m.paramTypeNames.lastOrNull() == "int"
+    }
+    listOf(table) + gates
 }
 
 val HideAffiliateLinks = patch(
@@ -103,16 +151,54 @@ val HideAffiliateLinks = patch(
     runCatching {
         val plugin = runCatching { classLoader.loadClass(AFFILIATE_PLUGIN) }.getOrNull() ?: return@runCatching
         val readers = plugin.declaredMethods.filter {
-            Modifier.isStatic(it.modifiers) && it.parameterTypes.size == 1 && !it.returnType.isPrimitive
+            Modifier.isStatic(it.modifiers) && it.parameterTypes.isNotEmpty() &&
+                (it.returnType == Boolean::class.javaPrimitiveType || (!it.returnType.isPrimitive && it.parameterTypes.size == 1))
         }
-        readers.forEach { method ->
-            XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return
-                    Logger.printDebug { "Hide affiliate links: Blocked floating card" }
-                    param.result = null
+        if (readers.isNotEmpty()) {
+            readers.forEach { method ->
+                val isBool = method.returnType == Boolean::class.javaPrimitiveType
+                XposedBridge.hookMethod(method, object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return
+                        Logger.printDebug { "Hide affiliate links: Blocked floating card" }
+                        param.result = if (isBool) false else null
+                    }
+                })
+            }
+        } else {
+            val tableAndGates = ::commentAffiliateGateMethods.dexMethodList
+            val table = tableAndGates.firstOrNull()?.toMethod()?.apply { isAccessible = true }
+            if (table != null) {
+                val targetIndex = if (table.returnType == String::class.java) {
+                    (0..32).firstOrNull { i ->
+                        runCatching { table.invoke(null, i) == AFFILIATE_PLUGIN }.getOrDefault(false)
+                    }
+                } else {
+                    val pluginFieldVal = plugin.declaredFields.firstOrNull { f ->
+                        Modifier.isStatic(f.modifiers) && f.type == table.returnType
+                    }?.apply { isAccessible = true }?.get(null)
+                    if (pluginFieldVal != null) {
+                        (0..32).firstOrNull { i ->
+                            runCatching { table.invoke(null, i) == pluginFieldVal }.getOrDefault(false)
+                        }
+                    } else null
                 }
-            })
+                if (targetIndex != null) {
+                    tableAndGates.drop(1).forEach { gate ->
+                        runCatching {
+                            gate.hookMethod {
+                                before { param ->
+                                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return@before
+                                    if (param.args.lastOrNull() == targetIndex) {
+                                        Logger.printDebug { "Hide affiliate links: Blocked floating card gate ($targetIndex)" }
+                                        param.result = false
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -129,12 +215,16 @@ val HideAffiliateLinks = patch(
 
     // 3. Reels overlay affiliate card
     runCatching {
-        ::reelAffiliateCardPredicateMethod.hookMethod(object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return
-                Logger.printDebug { "Hide affiliate links: Suppressed reel overlay card" }
-                param.result = false
+        ::reelAffiliateCardPredicateMethods.dexMethodList.forEach { predicate ->
+            runCatching {
+                predicate.hookMethod {
+                    before { param ->
+                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return@before
+                        Logger.printDebug { "Hide affiliate links: Suppressed reel overlay card" }
+                        param.result = false
+                    }
+                }
             }
-        })
+        }
     }
 }

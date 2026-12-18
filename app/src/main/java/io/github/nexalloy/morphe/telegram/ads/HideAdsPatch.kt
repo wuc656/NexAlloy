@@ -12,7 +12,7 @@ val HideTelegramAds = patch(
 ) {
     // 1. Channel sponsored messages
     runCatching {
-        GetSponsoredMessagesFingerprint.hookMethod(XC_MethodReplacement.returnConstant(null))
+        ::getSponsoredMessagesMethod.hookMethod(XC_MethodReplacement.returnConstant(null))
     }
 
     // 2. Video player ads

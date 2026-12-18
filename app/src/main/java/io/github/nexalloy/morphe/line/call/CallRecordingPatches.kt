@@ -9,7 +9,6 @@ import io.github.nexalloy.patch
 
 private const val PREMIUM_CALL_GATE = "com.linecorp.voip2.feature.premiumcall.a"
 private const val MEDIA_TYPE_CLASS = "com.linecorp.andromeda.core.session.constant.MediaType"
-private const val UPLOAD_NETWORK_CLASS = "com.linecorp.voip2.feature.recording.upload.b\$a"
 
 val lineCallRecordingLimitMethod = findMethodDirect {
     findMethod {
@@ -23,11 +22,20 @@ val lineCallRecordingLimitMethod = findMethodDirect {
 }
 
 val lineRecordingExportRouterClass = findClassDirect {
+    val uploadNetworkClass = findClass {
+        matcher {
+            superClass("java.lang.Enum")
+            className("com.linecorp.voip2.", org.luckypray.dexkit.query.enums.StringMatchType.StartsWith)
+        }
+    }.first { cls ->
+        cls.fields.any { it.name == "UNMETERED" } && cls.fields.any { it.name == "CONNECTED" }
+    }.name
+
     findMethod {
         matcher {
             returnType = "java.lang.Enum"
-            addUsingField { declaredClass(UPLOAD_NETWORK_CLASS); name = "UNMETERED" }
-            addUsingField { declaredClass(UPLOAD_NETWORK_CLASS); name = "CONNECTED" }
+            addUsingField { declaredClass(uploadNetworkClass); name = "UNMETERED" }
+            addUsingField { declaredClass(uploadNetworkClass); name = "CONNECTED" }
         }
     }.single().let { m ->
         findClass { matcher { className(m.declaredClassName) } }.single()
