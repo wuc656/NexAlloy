@@ -17,7 +17,8 @@ class FilePathArgumentsProvider : ArgumentsProvider {
     ): Stream<out Arguments> {
         println(Path(".").toAbsolutePath())
         val projectDir = Paths.get(".") //.toAbsolutePath().normalize()
-        val testInputPath = projectDir.resolve("binaries")
+        val inputDir = System.getProperty("fingerprints.inputDir", "binaries")
+        val testInputPath = projectDir.resolve(inputDir).normalize()
 
         if (!Files.exists(testInputPath)) {
             throw IllegalStateException("APKs folder not found: $testInputPath")
@@ -25,8 +26,9 @@ class FilePathArgumentsProvider : ArgumentsProvider {
 
         val paths = Files.walk(testInputPath).use { files ->
             files.filter { path ->
-                Files.isRegularFile(path) && path.normalize().none { it.name.startsWith(".") }
-            }.toList()
+                Files.isRegularFile(path) &&
+                    testInputPath.relativize(path.normalize()).none { it.name.startsWith(".") }
+            }.sorted().toList()
         }
         FingerprintTestReport.start(paths)
         return paths.stream().map { Arguments.of(it) }

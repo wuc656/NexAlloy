@@ -23,12 +23,11 @@ Develop, debug, and verify NexAlloy's Messenger ad-blocking hooks and DexKit fin
 - **Ad Entry Events (`adEntryEventMethod`)**:
   - Matches `void` method logging click-to-message ad entry (`"ad_id"` + `"page_id"` on `<=587`, or `"ad_impression_client_token"` on `588+`) -> `DO_NOTHING`.
 - **Impression & Attribution Suppression**:
-  - `InboxVisibilityEventFingerprint` + `scopedHook(::inboxVisibilityLoggerMethod.member)` drops `"inbox2_vr"` logging without disrupting `ReqContext` close or tracker state.
+  - `InboxVisibilityEventFingerprint` + `scopedHook(::inboxVisibilityLoggerMethod.member)` drops `"inbox2_vr"` logging (1-arg `(Event)V` on `<=590`, 2-arg `(Event, FbUserSession)V` on `591+`) without disrupting `ReqContext` close or tracker state.
   - `attributionUploadMethod` silences `com.facebook.attribution.LatStatusJob` (`"AttributionIdUpdate"`).
 
 ## Verification & Runtime Debugging
 
-1. Pull `base.apk` from device as `app/binaries/fork_verify/com.facebook.orca-<ver>.apk`.
-2. Temporarily map `"com.facebook.orca" -> "messenger"` in `FingerprintTestReport.appFor`, run `./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest --console=plain`, and confirm all active finders match (`LoadInboxAdsFingerprint` skipped on `586+`).
-3. Clean up `app/src/test/` (`git checkout -- app/src/test/`) and pulled APK/temp files before committing.
-4. Runtime debug: `adb shell am force-stop com.facebook.orca` and inspect `adb logcat -d | Select-String "Messenger:"`.
+1. Pull `base.apk` into `app/binaries/.fork/`: `python scripts/fork_smoke_test.py pull-apks --connect <ip:port> --apps messenger`
+2. Run `./gradlew :app:testForkFingerprints --console=plain` and confirm all active finders match (`LoadInboxAdsFingerprint` skipped on `586+`).
+3. Runtime debug: `python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps messenger` and inspect `adb logcat -d | Select-String "Messenger:"`.

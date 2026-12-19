@@ -32,7 +32,6 @@ Develop, debug, and verify NexAlloy's Instagram ad-blocking hooks and DexKit fin
 
 ## Verification & Runtime Debugging
 
-1. Pull `base.apk` from device as `app/binaries/fork_verify/com.instagram.android-<ver>.apk`.
-2. Temporarily map `"com.instagram.android" -> "instagram"` in `FingerprintTestReport.appFor`, run `./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest --console=plain`, and confirm `AdInjectorFingerprint`, `FeedItemParserFingerprint`, `MediaModelClass`, `MediaAdDetailsHolderField`, `MediaAdDetailsValueField`, `CommentAdsBundleWriters`, `CommentAdsFlagField`, and `CommentCardTypeFields` all match (`MediaAdDetailsGetter` skipped on `458+`).
-3. Clean up `app/src/test/` (`git checkout -- app/src/test/`) and pulled APK/temp files before committing.
-4. Runtime debug: `adb shell am force-stop com.instagram.android` and inspect `adb logcat -d | Select-String "HushGram"`.
+1. Pull `base.apk` into `app/binaries/.fork/`: `python scripts/fork_smoke_test.py pull-apks --connect <ip:port> --apps instagram`
+2. Run `./gradlew :app:testForkFingerprints --console=plain` and confirm `AdInjectorFingerprint`, `FeedItemParserFingerprint`, `MediaModelClass`, `MediaAdDetailsHolderField`, `MediaAdDetailsValueField`, `CommentAdsBundleWriters`, `CommentAdsFlagField`, and `CommentCardTypeFields` all match (`MediaAdDetailsGetter` skipped on `458+`).
+3. Runtime debug: `python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps instagram` and inspect `adb logcat -d | Select-String "HushGram"`.

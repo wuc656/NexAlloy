@@ -41,7 +41,6 @@ Develop, debug, and verify NexAlloy's LINE runtime hooks and DexKit finders.
 
 ## Verification & Device Debugging
 
-1. Split APKs on device: `adb shell pm path jp.naver.line.android` outputs `base.apk` + config splits; pull `base.apk` as `jp.naver.line.android-<ver>.apk`.
-2. Temporarily map `"jp.naver.line.android" -> "line"` in `FingerprintTestReport.appFor` and scan `*Kt` files in `FingerprintsKtTest.kt`, run `./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest --console=plain`, and verify `app/build/reports/fingerprints/testDebugUnitTest.json`.
-3. Clean up `app/src/test/` (`git checkout -- app/src/test/`) and pulled APK/temp files before committing.
-4. Runtime debug: `adb shell am force-stop jp.naver.line.android` and inspect `adb logcat -d | Select-String "LINE "`.
+1. Pull `base.apk` into `app/binaries/.fork/`: `python scripts/fork_smoke_test.py pull-apks --connect <ip:port> --apps line`
+2. Run `./gradlew :app:testForkFingerprints --console=plain` and verify `app/build/reports/fingerprints/testForkFingerprints.json`.
+3. Runtime debug: `python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps line` and inspect `adb logcat -d | Select-String "LINE "`.

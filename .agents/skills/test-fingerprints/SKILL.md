@@ -119,4 +119,27 @@ other applicable fingerprints on the APK. Never infer retirement from a skip.
 Reuse the general multi-version runner. Do not retain unit tests tied to a
 particular APK path, version, or obfuscated member.
 
+## Fork-custom applications
+
+The 7 fork-custom apps (`facebook`, `messenger`, `instagram`, `threads`, `telegram`,
+`twitch`, `line`) are excluded from default upstream `FingerprintsKtTest` runs.
+To validate them without editing `app/src/test/`:
+
+```sh
+# 1. Pull base APKs from a connected device into app/binaries/.fork/
+python scripts/fork_smoke_test.py pull-apks --connect <ip:port>
+
+# 2. Run DexKit fingerprint tests for the fork apps
+./gradlew :app:testForkFingerprints
+
+# 3. Inspect the fork report
+python .agents/skills/merge-upstream-patches/scripts/summarize_fingerprints.py app/build/reports/fingerprints/testForkFingerprints.json --details
+
+# 4. Run runtime smoke test on device
+python scripts/fork_smoke_test.py smoke --connect <ip:port>
+```
+
+You can also pass `-PincludeForkApps=true` and `-PfingerprintsDir=binaries/.fork`
+directly to `:app:testDebugUnitTest`.
+
 Fingerprint matching does not establish runtime correctness.

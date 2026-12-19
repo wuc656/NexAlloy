@@ -29,7 +29,6 @@ Develop, debug, and verify NexAlloy's Telegram ad-blocking hooks and R8-resilien
 
 ## Verification & Runtime Debugging
 
-1. Pull `base.apk` from device as `app/binaries/fork_verify/org.telegram.messenger-<ver>.apk`.
-2. Temporarily map `"org.telegram.messenger" -> "telegram"` in `FingerprintTestReport.appFor`, run `./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest --console=plain`, and verify all 11 finders match.
-3. Clean up `app/src/test/` (`git checkout -- app/src/test/`) and pulled APK/temp files before committing.
-4. Runtime debug: `adb shell am force-stop org.telegram.messenger` and check `adb logcat -d | Select-String "Telegram"`.
+1. Pull `base.apk` into `app/binaries/.fork/`: `python scripts/fork_smoke_test.py pull-apks --connect <ip:port> --apps telegram`
+2. Run `./gradlew :app:testForkFingerprints --console=plain` and verify all 11 finders match in `app/build/reports/fingerprints/testForkFingerprints.json`.
+3. Runtime debug: `python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps telegram` and check `adb logcat -d | Select-String "Telegram"`.

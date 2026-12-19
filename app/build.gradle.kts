@@ -155,7 +155,10 @@ kotlin {
         jvmTarget = JvmTarget.JVM_17
     }
 }
-tasks.withType<Test> {
+val includeForkAppsProp = providers.gradleProperty("includeForkApps").orElse("false")
+val fingerprintsDirProp = providers.gradleProperty("fingerprintsDir").orElse("binaries")
+
+tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     val nativeLibraries = layout.projectDirectory.dir(
         if (System.getProperty("os.name") == "Linux" &&
@@ -163,13 +166,44 @@ tasks.withType<Test> {
         ) "src/test/jniLibs/linux-arm64" else "src/test/jniLibs"
     )
     systemProperty("java.library.path", nativeLibraries.asFile.absolutePath)
+    systemProperty("fingerprints.includeForkApps", includeForkAppsProp.get())
+    systemProperty("fingerprints.inputDir", fingerprintsDirProp.get())
+    inputs.property("includeForkApps", includeForkAppsProp)
+    inputs.property("fingerprintsDir", fingerprintsDirProp)
     inputs.files(fileTree(nativeLibraries)).withPropertyName("dexkitNativeLibraries")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     val fingerprintReport = layout.buildDirectory.file("reports/fingerprints/$name.json")
     systemProperty("fingerprints.report", fingerprintReport.get().asFile.absolutePath)
-    inputs.files(fileTree("binaries")).withPropertyName("fingerprintApks")
+    inputs.files(fileTree(fingerprintsDirProp.get())).withPropertyName("fingerprintApks")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file(fingerprintReport)
+}
+
+afterEvaluate {
+    if (tasks.findByName("testDebugUnitTest") != null) {
+        val debugTest = tasks.named<Test>("testDebugUnitTest")
+        tasks.register<Test>("testForkFingerprints") {
+            group = "verification"
+            description = "Runs FingerprintsKtTest including all 7 fork-custom target apps."
+            testClassesDirs = debugTest.get().testClassesDirs
+            classpath = debugTest.get().classpath
+            dependsOn(debugTest.get().taskDependencies)
+            filter {
+                includeTestsMatching("io.github.nexalloy.FingerprintsKtTest*")
+            }
+            val forkDir = providers.gradleProperty("fingerprintsDir").orNull
+                ?: if (layout.projectDirectory.dir("binaries/.fork").asFile.exists()) "binaries/.fork" else "binaries"
+            systemProperty("fingerprints.includeForkApps", "true")
+            systemProperty("fingerprints.inputDir", forkDir)
+            val forkReport = layout.buildDirectory.file("reports/fingerprints/testForkFingerprints.json")
+            systemProperty("fingerprints.report", forkReport.get().asFile.absolutePath)
+            inputs.property("includeForkApps", "true")
+            inputs.property("fingerprintsDir", forkDir)
+            inputs.files(fileTree(forkDir)).withPropertyName("forkFingerprintApks")
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+            outputs.file(forkReport)
+        }
+    }
 }
 
 val pikoClasses = configurations.create("pikoClasses") {

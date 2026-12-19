@@ -28,7 +28,6 @@ Develop, debug, and verify NexAlloy's Twitch ad-blocking hooks and DexKit finder
 
 ## Verification & Runtime Debugging
 
-1. Pull `base.apk` from device as `app/binaries/fork_verify/tv.twitch.android.app-<ver>.apk`.
-2. Temporarily map `"tv.twitch.android.app" -> "twitch"` in `FingerprintTestReport.appFor`, run `./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest --console=plain`, and verify all 5 finders match.
-3. Clean up `app/src/test/` (`git checkout -- app/src/test/`) and pulled APK/temp files before committing.
-4. Runtime debug: `adb shell am force-stop tv.twitch.android.app` and inspect `adb logcat -d | Select-String "Twitch:"`.
+1. Pull `base.apk` into `app/binaries/.fork/`: `python scripts/fork_smoke_test.py pull-apks --connect <ip:port> --apps twitch`
+2. Run `./gradlew :app:testForkFingerprints --console=plain` and verify all 5 finders match in `app/build/reports/fingerprints/testForkFingerprints.json`.
+3. Runtime debug: `python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps twitch` and inspect `adb logcat -d | Select-String "Twitch:"`.

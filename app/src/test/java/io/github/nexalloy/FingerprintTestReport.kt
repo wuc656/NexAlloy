@@ -29,15 +29,36 @@ object FingerprintTestReport {
         val groups: MutableList<Group> = mutableListOf(),
     )
 
+    internal val FORK_APP_PREFIXES = listOf(
+        "com.facebook.katana" to "facebook",
+        "com.facebook.orca" to "messenger",
+        "com.instagram.android" to "instagram",
+        "com.instagram.barcelona" to "threads",
+        "org.telegram.messenger" to "telegram",
+        "tv.twitch.android.app" to "twitch",
+        "jp.naver.line.android" to "line",
+    )
+
+    internal val FORK_CUSTOM_APPS = FORK_APP_PREFIXES.map { it.second }.toSet()
+
+    internal fun includeForkApps(): Boolean =
+        System.getProperty("fingerprints.includeForkApps")?.toBoolean() == true
+
     private val apks = linkedMapOf<String, Apk>()
     private var startedAt = Instant.now().toString()
 
-    fun appFor(path: Path): String? = when {
-        path.name.startsWith("com.google.android.youtube") -> "youtube"
-        path.name.startsWith("com.google.android.apps.youtube.music") -> "music"
-        path.name.startsWith("com.reddit.frontpage") -> "reddit"
-        path.name.startsWith("com.twitter.android") -> "newx"
-        else -> null
+    fun appFor(path: Path): String? {
+        val name = path.name
+        return when {
+            name.startsWith("com.google.android.youtube") -> "youtube"
+            name.startsWith("com.google.android.apps.youtube.music") -> "music"
+            name.startsWith("com.reddit.frontpage") -> "reddit"
+            name.startsWith("com.twitter.android") -> "newx"
+            includeForkApps() -> FORK_APP_PREFIXES.firstOrNull { (prefix, _) ->
+                name.startsWith(prefix)
+            }?.second
+            else -> null
+        }
     }
 
     fun start(paths: List<Path>) {

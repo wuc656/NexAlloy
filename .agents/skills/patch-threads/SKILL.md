@@ -27,7 +27,6 @@ Develop, debug, and verify NexAlloy's Threads ad-blocking hooks and DexKit finde
 
 ## Verification & Runtime Debugging
 
-1. Pull `base.apk` from device as `app/binaries/fork_verify/com.instagram.barcelona-<ver>.apk`.
-2. Temporarily map `"com.instagram.barcelona" -> "threads"` in `FingerprintTestReport.appFor`, run `./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest --console=plain`, and verify all 10 finders match.
-3. Clean up `app/src/test/` (`git checkout -- app/src/test/`) and pulled APK/temp files before committing.
-4. Runtime debug: `adb shell am force-stop com.instagram.barcelona` and inspect `adb logcat -d | Select-String "HushThreads"`.
+1. Pull `base.apk` into `app/binaries/.fork/`: `python scripts/fork_smoke_test.py pull-apks --connect <ip:port> --apps threads`
+2. Run `./gradlew :app:testForkFingerprints --console=plain` and verify all 10 finders match in `app/build/reports/fingerprints/testForkFingerprints.json`.
+3. Runtime debug: `python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps threads` and inspect `adb logcat -d | Select-String "HushThreads"`.

@@ -56,8 +56,19 @@
 # Build debug APK
 ./gradlew assembleDebug
 
-# Run unit and fingerprint tests
+# Run unit and fingerprint tests (upstream APKs in app/binaries/)
 ./gradlew test
+
+# Pull device APKs for the 7 fork apps into app/binaries/.fork/
+python scripts/fork_smoke_test.py pull-apks --connect <ip:port>
+
+# Run FingerprintsKtTest for all 7 fork apps (without modifying app/src/test/)
+./gradlew :app:testForkFingerprints
+# Or pass Gradle properties directly:
+./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest -PincludeForkApps=true -PfingerprintsDir=binaries/.fork
+
+# Run device runtime smoke test (force-stop -> launch -> scan logcat for failedPatches/exceptions)
+python scripts/fork_smoke_test.py smoke --connect <ip:port>
 
 # Update submodules to pinned commits
 git submodule update --init --recursive

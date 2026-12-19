@@ -86,17 +86,23 @@ val inboxVisibilityLoggerMethod = findMethodDirect {
         }
 
     val afterCalls = code.drop(eventIndex + 1).mapNotNull { inst ->
-        if (inst.opcodeEnum != Opcode.INVOKE_VIRTUAL && inst.opcodeEnum != Opcode.INVOKE_VIRTUAL_RANGE) {
+        if (inst.opcodeEnum != Opcode.INVOKE_VIRTUAL &&
+            inst.opcodeEnum != Opcode.INVOKE_VIRTUAL_RANGE &&
+            inst.opcodeEnum != Opcode.INVOKE_INTERFACE &&
+            inst.opcodeEnum != Opcode.INVOKE_INTERFACE_RANGE
+        ) {
             return@mapNotNull null
         }
         inst.methodRef?.takeIf { ref ->
-            ref.paramTypeNames.size == 1 && ref.returnTypeName == "void"
+            ref.returnTypeName == "void" &&
+                ref.paramTypeNames.size in 1..2 &&
+                ref.declaredClassName != "com.facebook.fury.context.ReqContext"
         }
     }
 
     if (eventTypeName != null) {
         afterCalls.firstOrNull { ref ->
-            ref.declaredClassName != eventTypeName && ref.paramTypeNames[0] == eventTypeName
+            ref.declaredClassName != eventTypeName && ref.paramTypeNames.firstOrNull() == eventTypeName
         } ?: afterCalls.firstOrNull { ref ->
             ref.declaredClassName != eventTypeName
         } ?: afterCalls.first()

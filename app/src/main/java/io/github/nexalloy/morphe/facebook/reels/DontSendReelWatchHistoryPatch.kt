@@ -13,7 +13,7 @@ internal object ReelWatchHistoryFingerprint : Fingerprint(
 internal object WatchedPositionMutationFingerprint : Fingerprint(
     isStatic = true,
     returnType = "V",
-    strings = listOf("SfdVideoPositionWatchedMutation", "position_ms")
+    strings = listOf("SfdVideoPositionWatchedMutation", "video_id")
 )
 
 internal object VideoViewTimeLoggerFingerprint : Fingerprint(

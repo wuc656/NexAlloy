@@ -154,14 +154,28 @@ class FingerprintsKtTest(val apkPath: Path) {
 
             val classLoader = Thread.currentThread().contextClassLoader!!
 
-            // Test val properties on FingerprintsKt (may not exist if all fingerprints are objects).
-            val fingerprintsKtClass = try {
-                classLoader.loadClass("${group.package_name}.FingerprintsKt")
-            } catch (_: ClassNotFoundException) {
-                null
+            // Test val properties on FingerprintsKt (and all *Kt files for fork apps).
+            val ktClassNames = if (app in FingerprintTestReport.FORK_CUSTOM_APPS) {
+                val relDir = Path("src/main/java/${group.package_name.replace('.', '/')}")
+                if (Files.isDirectory(relDir)) {
+                    Files.list(relDir).use { s ->
+                        s.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".kt") }
+                            .map { "${group.package_name}.${it.fileName.toString().removeSuffix(".kt")}Kt" }
+                            .toList()
+                    }
+                } else listOf("${group.package_name}.FingerprintsKt")
+            } else {
+                listOf("${group.package_name}.FingerprintsKt")
             }
-            if (fingerprintsKtClass != null) {
-                testValProperties(app, fingerprintsKtClass)
+            for (clsName in ktClassNames.distinct().sorted()) {
+                val ktClass = try {
+                    classLoader.loadClass(clsName)
+                } catch (_: ClassNotFoundException) {
+                    null
+                }
+                if (ktClass != null) {
+                    testValProperties(app, ktClass)
+                }
             }
 
             // Test object : Fingerprint(...) declarations.
@@ -291,14 +305,51 @@ class FingerprintsKtTest(val apkPath: Path) {
         val app = FingerprintTestReport.appFor(apkPath) ?: return emptyList<DynamicTest>().iterator()
         val report = FingerprintTestReport.forApk(apkPath, appVersion)
 
-        fun findFingerprintPackages(rootPackage:String): MutableList<String> =
+        val isForkCustomApp = app in FingerprintTestReport.FORK_CUSTOM_APPS
+        val classLoader = Thread.currentThread().contextClassLoader!!
+
+        fun hasTestableFingerprints(packageName: String): Boolean {
+            val relDir = Path("src/main/java/${packageName.replace('.', '/')}")
+            val hasKtFinders = Files.isDirectory(relDir) && Files.list(relDir).use { s ->
+                s.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".kt") }
+                    .anyMatch { ktFile ->
+                        val clsName = "$packageName.${ktFile.fileName.toString().removeSuffix(".kt")}Kt"
+                        val cls = try { classLoader.loadClass(clsName) } catch (_: ClassNotFoundException) { null }
+                        cls?.methods?.any { m ->
+                            m.isStatic && m.parameterCount == 0 && m.name.startsWith("get") &&
+                                (Function1::class.java.isAssignableFrom(m.returnType) ||
+                                    Fingerprint::class.java.isAssignableFrom(m.returnType))
+                        } == true
+                    }
+            }
+            if (hasKtFinders) return true
+            return findClassNamesInPackage(packageName, classLoader).any { className ->
+                val cls = try { classLoader.loadClass(className) } catch (_: ClassNotFoundException) { null }
+                cls != null && Fingerprint::class.java.isAssignableFrom(cls) &&
+                    try { cls.kotlin.objectInstance is Fingerprint } catch (_: IllegalAccessException) { false }
+            }
+        }
+
+        fun findFingerprintPackages(rootPackage: String): MutableList<String> =
             Files.walk(Path(rootPackage))
-                .filter { Files.isRegularFile(it) && it.fileName.toString() == "Fingerprints.kt" }
+                .filter {
+                    Files.isRegularFile(it) && (
+                        it.fileName.toString() == "Fingerprints.kt" ||
+                            (isForkCustomApp && it.fileName.toString().endsWith(".kt"))
+                        )
+                }
                 .map {
                     // drop src/main/java, drop filename → package name
                     it.parent.invariantSeparatorsPathString.split("/").drop(3)
                         .joinToString(".")
-                }.toList().toMutableList()
+                }
+                .distinct()
+                .filter { pkg ->
+                    !isForkCustomApp ||
+                        Files.isRegularFile(Path("src/main/java/${pkg.replace('.', '/')}/Fingerprints.kt")) ||
+                        hasTestableFingerprints(pkg)
+                }
+                .toList().toMutableList()
 
         val packageNames =
             findFingerprintPackages("src/main/java/io/github/nexalloy/morphe/$app")

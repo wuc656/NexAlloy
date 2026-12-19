@@ -37,13 +37,12 @@ Develop, debug, and verify NexAlloy's Facebook runtime hooks and DexKit finders.
 - **Other Active Anchors**:
   - Affiliate cards: `reelAffiliateCardPredicateMethods` + `commentAffiliateGateMethods`.
   - Auto-refresh: `fbRefreshForRevisitMethod` (5..6 params) and non-abstract `fbWarmStartRefreshMethod`.
-  - Stories: `<=585` vs `586+` `DirectSeenMutation` split.
+  - Stories: `<=585` vs `586+` `DirectSeenMutation` split; `storyAutoAdvanceMethod` supports both 1-arg `(StoryCard)V` (`591+`) and 2-arg (`<=590`).
+  - Reels watch history: `WatchedPositionMutationFingerprint` anchors `"SfdVideoPositionWatchedMutation"` + `"video_id"` (`"position_ms"` pooled in `591.1+`).
   - Reels PiP: `fbReelsPipCheckMethod` + `fbReelsPipSurfaceGateMethods` (`ai_styles_drafts` + `ai_styles_receiver` / `shouldEnablePipForCurrentSurface`).
 
 ## Fingerprint Verification & Runtime Debug Workflow
 
-1. Pull base APK (single chained ADB session): `adb shell pm path com.facebook.katana` -> pull `base.apk` into `app/binaries/fork_verify/com.facebook.katana-<ver>.apk`.
-2. Note: Facebook defines finders inside `*Patch.kt` files as well as `Fingerprints.kt`. To run `FingerprintsKtTest`, temporarily map `"com.facebook.katana" -> "facebook"` in `FingerprintTestReport.appFor` and load all `*.kt` (`<FileName>Kt`) classes for fork apps in `FingerprintsKtTest.kt`.
-3. Run `./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest --console=plain` and inspect `app/build/reports/fingerprints/testDebugUnitTest.json`.
-4. **Cleanup before commit**: `git checkout -- app/src/test/` and remove `app/binaries/fork_verify/` + temp scripts/extracts.
-5. **Runtime debug**: Install debug APK, `adb shell am force-stop com.facebook.katana`, launch Facebook, long-press the logo to verify `FacebookSettingsDialog` opens, and inspect `adb logcat -d | Select-String "NexAlloy|Morphe"`.
+1. Pull `base.apk` into `app/binaries/.fork/`: `python scripts/fork_smoke_test.py pull-apks --connect <ip:port> --apps facebook`
+2. Run `./gradlew :app:testForkFingerprints --console=plain` and inspect `app/build/reports/fingerprints/testForkFingerprints.json`.
+3. **Runtime debug**: Install debug APK, run `python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps facebook`, long-press the logo to verify `FacebookSettingsDialog` opens, and inspect `adb logcat -d | Select-String "NexAlloy|Morphe"`.
