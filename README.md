@@ -68,6 +68,8 @@
 ### YouTube Music
 - Remove music video ads
 - Remove background playback restrictions
+- Downloads
+- Smart downloads
 - Hide upgrade button
 - Hide 'Get Music Premium' label
 - Enable exclusive audio playback
