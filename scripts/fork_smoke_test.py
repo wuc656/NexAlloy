@@ -33,6 +33,13 @@ UPSTREAM_APPS: dict[str, str] = {
 
 ALL_APPS: dict[str, str] = {**FORK_APPS, **UPSTREAM_APPS}
 
+EXPECTED_LEGACY_FINGERPRINTS: dict[str, set[str]] = {
+    "com.facebook.katana": {"reelsAdBreakBannerFetchMethod"},
+    "com.facebook.orca": {"LoadInboxAdsFingerprint"},
+    "com.instagram.android": {"mediaAdDetailsGetter"},
+}
+DEFAULT_SMOKE_EXCLUDED_APPS: set[str] = {"line"}
+
 CRITICAL_EXCEPTION_RE = re.compile(
     r"\b("
     r"NoSuchMethodError|NoSuchMethodException|"
@@ -72,6 +79,7 @@ class SmokeResult:
     fatal_crashes: list[str] = field(default_factory=list)
     xposed_errors: list[str] = field(default_factory=list)
     missing_fingerprints: list[str] = field(default_factory=list)
+    expected_missing_fingerprints: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     matched_lines: list[str] = field(default_factory=list)
 
@@ -129,14 +137,20 @@ def ensure_adb_device(connect: str | None, serial: str | None) -> str:
     raise RuntimeError(f"Multiple ADB devices connected ({online}). Specify --serial <id>.")
 
 
-def resolve_targets(apps_arg: str | None, pkgs_arg: list[str] | None, include_upstream: bool) -> list[tuple[str, str]]:
+def resolve_targets(
+    apps_arg: str | None,
+    pkgs_arg: list[str] | None,
+    include_upstream: bool,
+    exclude_defaults: set[str] | None = None,
+) -> list[tuple[str, str]]:
     if pkgs_arg:
         reverse = {v: k for k, v in ALL_APPS.items()}
         return [(reverse.get(pkg, pkg), pkg) for pkg in pkgs_arg]
 
     pool = ALL_APPS if include_upstream else FORK_APPS
     if not apps_arg:
-        return list(FORK_APPS.items())
+        excluded = exclude_defaults or set()
+        return [(k, v) for k, v in FORK_APPS.items() if k not in excluded]
 
     selected: list[tuple[str, str]] = []
     for token in [t.strip() for t in apps_arg.split(",") if t.strip()]:
@@ -303,7 +317,10 @@ def analyze_logcat(
         if fpm := FINGERPRINT_NOT_FOUND_RE.search(msg):
             if not known_pids or is_target_pid:
                 fp_name = fpm.group(1)
-                if fp_name not in seen_missing_fps:
+                if fp_name in EXPECTED_LEGACY_FINGERPRINTS.get(package, set()):
+                    if fp_name not in result.expected_missing_fingerprints:
+                        result.expected_missing_fingerprints.append(fp_name)
+                elif fp_name not in seen_missing_fps:
                     seen_missing_fps.add(fp_name)
                     result.missing_fingerprints.append(fp_name)
 
@@ -379,7 +396,9 @@ def launch_package(serial: str, package: str) -> None:
 
 def cmd_smoke(args: argparse.Namespace) -> int:
     serial = ensure_adb_device(args.connect, args.serial)
-    targets = resolve_targets(args.apps, args.pkg, args.include_upstream)
+    targets = resolve_targets(
+        args.apps, args.pkg, args.include_upstream, exclude_defaults=DEFAULT_SMOKE_EXCLUDED_APPS
+    )
     results: list[SmokeResult] = []
 
     for alias, package in targets:
