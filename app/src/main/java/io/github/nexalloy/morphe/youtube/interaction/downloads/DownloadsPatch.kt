@@ -18,13 +18,13 @@ import app.morphe.extension.youtube.videoplayer.ShortsDownloadButton
 import de.robv.android.xposed.XC_MethodReplacement.returnConstant
 import io.github.nexalloy.callMethod
 import io.github.nexalloy.hookMethod
+import io.github.nexalloy.morphe.Fingerprint
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
 import io.github.nexalloy.morphe.shared.misc.downloads.FormatStreamProxy
 import io.github.nexalloy.morphe.shared.misc.downloads.ResolveCommandFingerprint
 import io.github.nexalloy.morphe.shared.misc.downloads.formatStreamInterfacePatch
 import io.github.nexalloy.morphe.shared.misc.downloads.offlineCommandDefaultInstance
-import io.github.nexalloy.morphe.shared.misc.proto.GeneratedRegistryFingerprint
-import io.github.nexalloy.morphe.shared.misc.proto.ProtobufClassParseByteArrayWithRegistryFingerprint
+import io.github.nexalloy.morphe.shared.misc.proto.parseWithRegistry
 import io.github.nexalloy.morphe.shared.misc.proto.hookElement
 import io.github.nexalloy.morphe.shared.misc.request.buildRequestPatch
 import io.github.nexalloy.morphe.shared.misc.request.hookBuildRequest
@@ -45,7 +45,7 @@ import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.youtube.video.information.VideoInformationPatch
 import io.github.nexalloy.patch
 import io.github.nexalloy.scopedHook
-import java.lang.reflect.Method
+import org.luckypray.dexkit.wrap.DexMethod
 
 val Downloads = patch(
     name = "Downloads",
@@ -193,10 +193,7 @@ val Downloads = patch(
 
     // The module and host use separate protobuf implementations.
     InAppDownloadsPatch.setMessageSerializer { it.callMethod("toByteArray") as ByteArray }
-    val parseFrom = ProtobufClassParseByteArrayWithRegistryFingerprint.method
-    val registry = GeneratedRegistryFingerprint.method.invoke(null)
-    fun parse(defaultInstance: Any, bytes: ByteArray): Any =
-        parseFrom.invoke(null, defaultInstance, bytes, registry)!!
+    val parse = parseWithRegistry()
 
     // Save the video instead of asking the server for the download action, which answers with the Premium upsell.
     val commandDefault = ::offlineCommandDefaultInstance.field.get(null)!!
@@ -208,22 +205,38 @@ val Downloads = patch(
         }
     }
 
-    // The renderer is the second parameter, after the video or playlist ID.
-    fun Method.unlockOfflineabilityParameter(defaultInstance: Any) {
-        hookMethod {
-            before {
-                InAppDownloadsPatch.unlockOfflineability(it.args[1])?.let { bytes ->
-                    it.args[1] = parse(defaultInstance, bytes)
+    /**
+     * Unlocks the qualities of the offlineability renderer passed to the save call of this fingerprint,
+     * which saves a video or a playlist and shows its quality picker. The renderer is the second
+     * argument, after the video or playlist ID. The call is changed instead of the called method,
+     * which can be an interface method.
+     *
+     * NexAlloy: scope each concrete implementation to the corresponding endpoint.
+     */
+    fun unlockOfflineability(caller: Fingerprint, saves: List<DexMethod>, defaultInstance: Any) {
+        for (save in saves) {
+            caller.hookMethod(scopedHook(save.toMethod()) {
+                before {
+                    if (innerDepth != 0) return@before
+                    InAppDownloadsPatch.unlockOfflineability(it.args[1])?.let { bytes ->
+                        it.args[1] = parse(defaultInstance, bytes)
+                    }
                 }
-            }
+            })
         }
     }
 
     // Unlock the qualities of the playlist, so the quality picker offers the same qualities as a video download.
-    ::saveOfflinePlaylistMethod.method.unlockOfflineabilityParameter(::playlistOfflineabilityDefaultInstance.field.get(null)!!)
+    unlockOfflineability(
+        SaveOfflinePlaylistCallFingerprint, ::saveOfflinePlaylistMethods.dexMethodList,
+        ::playlistOfflineabilityDefaultInstance.field.get(null)!!
+    )
 
     // Unlock the qualities of the video, and save the video instead of showing the Premium upsell.
-    ::saveOfflineVideoMethod.method.unlockOfflineabilityParameter(::offlineabilityDefaultInstance.field.get(null)!!)
+    unlockOfflineability(
+        SaveOfflineVideoCallFingerprint, ::saveOfflineVideoMethods.dexMethodList,
+        ::offlineabilityDefaultInstance.field.get(null)!!
+    )
 
     // Save the video instead of showing the Premium upsell of the offline upsell endpoint.
     val commandField = ::offlineUpsellCommandField.field

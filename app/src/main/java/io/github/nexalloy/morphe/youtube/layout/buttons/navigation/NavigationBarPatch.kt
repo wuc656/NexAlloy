@@ -16,8 +16,6 @@ import app.morphe.extension.youtube.patches.ClassicSubscriptionsLayoutPatch
 import app.morphe.extension.youtube.patches.NavigationBarPatch
 import app.morphe.extension.youtube.settings.preference.NavigationButtonsOrderPreference
 import app.morphe.extension.youtube.settings.preference.YouTubeGlassNavigationBarPreference
-import com.google.protobuf.ExtensionRegistryLite
-import com.google.protobuf.MessageLite
 import de.robv.android.xposed.XposedBridge
 import io.github.nexalloy.HookDsl
 import io.github.nexalloy.IScopedHookCallback
@@ -25,8 +23,7 @@ import io.github.nexalloy.callMethod
 import io.github.nexalloy.createProxy
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
-import io.github.nexalloy.morphe.shared.misc.proto.GeneratedRegistryFingerprint
-import io.github.nexalloy.morphe.shared.misc.proto.ProtobufClassParseByteArrayWithRegistryFingerprint
+import io.github.nexalloy.morphe.shared.misc.proto.parseWithRegistry
 import io.github.nexalloy.morphe.shared.misc.settings.preference.BasePreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.ListPreference
 import io.github.nexalloy.morphe.shared.misc.settings.preference.NonInteractivePreference
@@ -36,6 +33,7 @@ import io.github.nexalloy.morphe.shared.misc.settings.preference.PreferenceScree
 import io.github.nexalloy.morphe.shared.misc.settings.preference.SwitchPreference
 import io.github.nexalloy.morphe.youtube.insertLiteralOverride
 import io.github.nexalloy.morphe.youtube.layout.hide.shorts.ShortsPlayerViewCreatedFingerprint
+import io.github.nexalloy.morphe.youtube.misc.auth.authHookPatch
 import io.github.nexalloy.morphe.youtube.misc.contexthook.Endpoint
 import io.github.nexalloy.morphe.youtube.misc.contexthook.addOSNameHook
 import io.github.nexalloy.morphe.youtube.misc.contexthook.clientContextHookPatch
@@ -45,6 +43,7 @@ import io.github.nexalloy.morphe.youtube.misc.fix.padding.searchResultsSetPaddin
 import io.github.nexalloy.morphe.youtube.misc.navigation.NavigationBarHook
 import io.github.nexalloy.morphe.youtube.misc.navigation.addBottomBarContainerHook
 import io.github.nexalloy.morphe.youtube.misc.navigation.addBrowseResponseTabsHook
+import io.github.nexalloy.morphe.youtube.misc.navigation.addSearchViewHook
 import io.github.nexalloy.morphe.youtube.misc.navigation.hookNavigationButtonCreated
 import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_31_or_greater
@@ -103,6 +102,7 @@ val NavigationBar = patch(
         VersionCheck,
         clientContextHookPatch,
         toolBarHookPatch,
+        authHookPatch,
     )
 
     val buttonPreferences = setOf(
@@ -404,7 +404,27 @@ val NavigationBar = patch(
         }
     }
 
-    // TODO Navigation search and settings button
+    //
+    // Clear search when opened
+    //
+
+    // Applies to the search page opened from any button, not only the navigation bar,
+    // so it is not in the navigation bar screen.
+    PreferenceScreen.NAVIGATION.addPreferences(
+        SwitchPreference("morphe_clear_search_on_open", summary = true)
+    )
+    addSearchViewHook(NavigationBarPatch::clearSearchOnOpen)
+
+    //
+    // Navigation search and settings button
+    //
+    // TODO: Hook the search query view and create the extra buttons in both pivot bar layouts.
+    // The navigation bar handles the touches of its buttons itself, so the long press
+    // of the Settings and 'You' buttons is found from the touches of the navigation bar.
+    // The touch that ends a long press is replaced, so the button is not tapped.
+    // This runs before the touch hook of the navigation bar hook patch, so it is not seen as a tap either.
+    // TODO: Pass the replacement event to the shared touch hook once the buttons are available.
+
     // TODO The translucent theme hands the window a transparent color for the system navigation
     // buttons, so an opaque one is swapped in there instead of turning off the feature flag.
     // Disable the A/B layout with Subscriptions as a tab of Home.
@@ -451,14 +471,13 @@ val NavigationBar = patch(
     }
 
     // Disable the A/B layout with navigation buttons without labels.
-    val parseFrom = ProtobufClassParseByteArrayWithRegistryFingerprint.method
-    val registry = GeneratedRegistryFingerprint.method.invoke(null)
+    val parse = parseWithRegistry()
     val itemDefault = ::pivotBarItemDefaultInstance.field.get(null)
     PivotBarRendererFingerprint.hookMethod {
         before {
             ClassicSubscriptionsLayoutPatch.convertIconOnlyPivotBarItem(it.args[0])?.let { bytes ->
                 // The endpoints are extensions, which are lost if parsed without the registry.
-                it.args[0] = parseFrom.invoke(null, itemDefault, bytes, registry)
+                it.args[0] = parse(itemDefault, bytes)
             }
         }
     }
@@ -475,6 +494,8 @@ val NavigationBar = patch(
 //        SwitchPreference("morphe_hide_toolbar_microphone_button"),
         SwitchPreference("morphe_hide_toolbar_notification_button", titleKey = "morphe_hide_notifications_button_title"),
 //        SwitchPreference("morphe_hide_toolbar_search_button", titleKey = "morphe_hide_search_button_title"),
+        // TODO: Hiding the account Settings button requires a working replacement button.
+//        SwitchPreference("morphe_hide_toolbar_settings_button", summary = true),
 //        SwitchPreference("morphe_show_toolbar_settings_button", titleKey = "morphe_show_settings_button_title"),
 //        SwitchPreference(
 //            "morphe_show_toolbar_settings_button_type",
@@ -497,15 +518,6 @@ val NavigationBar = patch(
     )
 
     // Some pages have their own toolbar, whose buttons are created with their renderer.
-    // NexAlloy: the extension receives module protos. Keep host extensions as unknown fields
-    // here; the host registry is applied when converting the result back below.
-    NavigationBarPatch::class.java.getDeclaredMethod(
-        "parseWithRegistry", MessageLite::class.java, ByteArray::class.java, ExtensionRegistryLite::class.java
-    ).hookMethod {
-        before {
-            it.result = (it.args[0] as MessageLite).parserForType.parseFrom(it.args[1] as ByteArray)
-        }
-    }
     val toolbarConstructor = ::toolbarButtonConstructor.constructor
     val countIdsIndex = toolbarConstructor.parameterTypes.indexOfFirst { it == List::class.java }
     check(countIdsIndex > 0)
@@ -516,7 +528,7 @@ val NavigationBar = patch(
             val moduleRenderer = ButtonRenderer.parseFrom(renderer.callMethod("toByteArray") as ByteArray)
             val updated = NavigationBarPatch.getToolbarButtonRenderer(moduleRenderer)
             if (updated !== moduleRenderer) {
-                it.args[rendererIndex] = parseFrom.invoke(null, renderer, updated.toByteArray(), registry)
+                it.args[rendererIndex] = parse(renderer, updated.toByteArray())
             }
             @Suppress("UNCHECKED_CAST")
             val countIds = it.args[countIdsIndex] as List<String>

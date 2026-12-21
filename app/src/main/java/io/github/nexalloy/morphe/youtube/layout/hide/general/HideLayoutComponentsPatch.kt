@@ -32,7 +32,6 @@ import app.morphe.extension.youtube.patches.spans.SearchLinksFilter
 import app.morphe.extension.youtube.settings.preference.FilterNamesPreference
 import app.morphe.extension.youtube.settings.preference.HTMLPreference
 import app.morphe.extension.youtube.settings.preference.KeywordContentStatsPreferenceCategory
-import com.google.protobuf.CodedInputStream
 import io.github.nexalloy.hookMethod
 import io.github.nexalloy.morphe.setExtensionIsPatchIncluded
 import io.github.nexalloy.morphe.shared.layout.comments.hookCommentsInfoButton
@@ -54,9 +53,7 @@ import io.github.nexalloy.morphe.shared.misc.settings.preference.screenInfoPrefe
 import io.github.nexalloy.morphe.shared.misc.settings.preference.switchesDialogPreference
 import io.github.nexalloy.morphe.shared.misc.spans.addSpanFilter
 import io.github.nexalloy.morphe.shared.misc.spans.inclusiveSpanPatch
-import io.github.nexalloy.morphe.shared.misc.textcomponent.hookLithoSpannableString
 import io.github.nexalloy.morphe.shared.misc.textcomponent.lithoSpannableStringPatch
-import io.github.nexalloy.morphe.shared.misc.textcomponent.textComponentPatch
 import io.github.nexalloy.morphe.youtube.insertLiteralOverride
 import io.github.nexalloy.morphe.youtube.layout.hide.shelves.HideHorizontalShelves
 import io.github.nexalloy.morphe.youtube.misc.aislist.aiSListPatch
@@ -79,6 +76,8 @@ import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_35_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_46_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_49_or_greater
 import io.github.nexalloy.morphe.youtube.misc.proto.elementProtoParserHookPatch
+import io.github.nexalloy.morphe.youtube.misc.proto.entityPayloadHookPatch
+import io.github.nexalloy.morphe.youtube.misc.proto.hookEntityPayload
 import io.github.nexalloy.morphe.youtube.misc.sectionlist.sectionListHookPatch
 import io.github.nexalloy.morphe.youtube.misc.settings.PreferenceScreen
 import io.github.nexalloy.morphe.youtube.misc.toolbar.hookToolBar
@@ -105,9 +104,9 @@ val HideLayoutComponents = patch(
         VersionCheck,
         HideHorizontalShelves,
         elementProtoParserHookPatch,
+        entityPayloadHookPatch,
         TreeNodeElementHook,
         inclusiveSpanPatch,
-        textComponentPatch,
         lithoSpannableStringPatch,
         renderNextHookPatch,
     )
@@ -168,7 +167,6 @@ val HideLayoutComponents = patch(
         SwitchPreference("morphe_hide_comments_filter_bar_options", summary = true),
         SwitchPreference("morphe_hide_comments_gifs_and_images", summary = true),
         SwitchPreference("morphe_hide_comments_none_yet"),
-        SwitchPreference("morphe_hide_comments_preview_comment", summary = true),
         SwitchPreference("morphe_hide_comments_preview_comment_cards", summary = true),
         SwitchPreference("morphe_hide_comments_topics", summary = true),
         SwitchPreference("morphe_hide_comments_visit_the_community_section")
@@ -476,6 +474,7 @@ val HideLayoutComponents = patch(
     PreferenceScreen.FEED_SHELVES.addPreferences(
         SwitchPreference("morphe_hide_album_cards", summary = true),
         SwitchPreference("morphe_hide_artist_cards", summary = true),
+        SwitchPreference("morphe_hide_course_cards"),
         SwitchPreference("morphe_hide_history_shelf"),
         SwitchPreference("morphe_hide_horizontal_shelves", summary = true),
         SwitchPreference("morphe_hide_image_shelf", summary = true),
@@ -484,6 +483,8 @@ val HideLayoutComponents = patch(
         SwitchPreference("morphe_hide_mix_playlists"),
         SwitchPreference("morphe_hide_movies_section"),
         SwitchPreference("morphe_hide_playables", summary = true),
+        SwitchPreference("morphe_hide_playlist_cards"),
+        SwitchPreference("morphe_hide_podcast_cards"),
         // SwitchPreference("morphe_hide_search_term_thumbnails", summary = true),
         SwitchPreference("morphe_hide_ticket_shelf"),
         SwitchPreference("morphe_hide_web_search_results", summary = true),
@@ -619,11 +620,15 @@ val HideLayoutComponents = patch(
     hookElement(ViewCountFilter::onElementLoaded)
     // The labels of the elements that RenderNext draws are not parts of their own.
     hookElement(LayoutComponentsFilter::hideVideoLabels)
+    hookElement(LayoutComponentsFilter::hideChannelCardButtons)
     hookTreeNodeResult(CommentsFilter::hideCommentsFilterBarOptions)
 
     // region hide mix playlists
 
-    hookElement(LayoutComponentsFilter::hideMixCards)
+    // The mixes of the card layout have no url of the mix, and are hidden by their element,
+    // like the playlists, courses and podcasts of the card layout. The cards are hidden before
+    // the Feed card layout patch converts them to the classic layout, which has no content type.
+    hookElement(LayoutComponentsFilter::hidePlaylistCards, beforeOtherHooks = true)
     ParseElementFromBufferFingerprint.hookMethod({
         val emptyComponent = ::emptyComponentClass.clazz.new()
         after {
@@ -673,12 +678,6 @@ val HideLayoutComponents = patch(
     // hide album cards
     // layout.album_card
 
-    // region hide comment preview
-
-    hookLithoSpannableString(CommentsFilter::onLithoTextLoaded)
-
-    // endregion
-
     // hide page header buttons
     hookElement(LayoutComponentsFilter::hidePageHeaderButtons)
 
@@ -727,17 +726,13 @@ val HideLayoutComponents = patch(
 
     // region hide guidelines sheet shown before commenting
 
-    val mutationBytes = ::entityMutationBytesMethod.method
-    EntityMutationPayloadFingerprint.hookMethod {
-        after {
-            val payload = it.result as? ByteArray ?: return@after
-            val bytes = mutationBytes.invoke(it.args[0]) as ByteArray
-            val entityType = CodedInputStream.newInstance(bytes).readTag() ushr 3
-            val withoutGuidelines = CommentsFilter.hideGuidelinesSheet(entityType, payload)
-            // Disable opening the replies page of a comment in the same payload.
-            it.result = CommentsFilter.removeRepliesPageCommands(entityType, withoutGuidelines)
-        }
-    }
+    hookEntityPayload(CommentsFilter::hideGuidelinesSheet)
+
+    // endregion
+
+    // region disable opening the replies page of a comment
+
+    hookEntityPayload(CommentsFilter::removeRepliesPageCommands)
 
     // endregion
 
