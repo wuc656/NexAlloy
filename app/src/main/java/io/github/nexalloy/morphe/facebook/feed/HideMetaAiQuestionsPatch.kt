@@ -26,7 +26,7 @@ val HideMetaAiQuestions = patch(
                 runCatching {
                     XposedBridge.hookMethod(method, object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
-                            if (FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_META_AI_QUESTIONS, true)) {
+                            if (FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_META_AI_QUESTIONS)) {
                                 param.result = false
                             }
                         }
@@ -45,7 +45,7 @@ val HideMetaAiQuestions = patch(
                 runCatching {
                     XposedBridge.hookMethod(method, object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
-                            if (FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SUGGESTED_POSTS, true)) {
+                            if (FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SUGGESTED_POSTS)) {
                                 param.result = false
                             }
                         }

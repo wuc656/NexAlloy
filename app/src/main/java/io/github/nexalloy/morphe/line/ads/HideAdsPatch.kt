@@ -17,8 +17,6 @@ private val AD_VIEW_CLASSES = listOf(
     "com.linecorp.line.ladsdk.ui.v2.common.lifecycle.LyadAdView"
 )
 
-private val SMART_CHANNEL_KEY_STRINGS = arrayOf("ad_smartch_base_view")
-
 val lineSmartChannelControllerClass = findClassDirect {
     findMethod {
         matcher {
@@ -27,15 +25,16 @@ val lineSmartChannelControllerClass = findClassDirect {
             paramCount = 5
             paramTypes("android.widget.FrameLayout", null, null, null, null)
             addInvoke {
+                declaredClass("android.view.LayoutInflater")
                 name = "inflate"
             }
         }
-    }.first { m ->
-        // Prefer controller taking FrameLayout and Inflate-related calls with LayoutInflater
-        m.invokes.any { it.declaredClassName == "android.view.LayoutInflater" && it.name == "inflate" }
-    }.let { m ->
-        findClass { matcher { className(m.declaredClassName) } }.single()
-    }
+    }.single { m ->
+        m.invokes.any {
+            "com.linecorp.line.admolin.smartch.v2.view.SmartChannelViewLayout" in it.paramTypeNames ||
+                it.declaredClassName.startsWith("com.linecorp.line.admolin.smartch.")
+        }
+    }.declaredClass!!
 }
 
 val lineGetBannersRecvMethod = findMethodDirect {

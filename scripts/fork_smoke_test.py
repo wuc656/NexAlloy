@@ -500,7 +500,7 @@ def build_parser() -> argparse.ArgumentParser:
     def add_common(p: argparse.ArgumentParser) -> None:
         p.add_argument("--connect", help="Wireless ADB endpoint, e.g. 192.168.4.101:40673")
         p.add_argument("-s", "--serial", help="ADB device serial")
-        p.add_argument("--apps", help="Comma-separated app aliases or packages (default: all 7 fork apps)")
+        p.add_argument("--apps", help="Comma-separated app aliases or packages (pull-apks defaults to all 7 fork apps; smoke excludes line unless specified)")
         p.add_argument("--pkg", action="append", help="Explicit package name(s) to target")
         p.add_argument("--include-upstream", action="store_true", help="Allow upstream aliases (youtube, music, reddit, newx)")
 

@@ -11,6 +11,9 @@ import io.github.nexalloy.patch
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 private val AD_UNIT_TYPES = setOf(
     "AD",
@@ -32,77 +35,64 @@ val HideThreadsAds = patch(
         ::adInjectorFingerprint.hookMethod(XC_MethodReplacement.returnConstant(false))
     }
 
-    var mediaClass: Class<*>? = runCatching { ::postModelClass.clazz }.getOrNull()
-    var cachedMediaGetter: Method? = null
-    var cachedUnitTypeField: Field? = null
-    var unitTypeFieldResolved = false
-    var resolved = false
+    val dexkitMediaClass: Class<*>? = runCatching { ::postModelClass.clazz }.getOrNull()
+    val mediaClass: Class<*>? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        dexkitMediaClass ?: runCatching { classLoader.loadClass(MEDIA_CLASS) }.getOrNull()
+    }
     // Resolve Media.isAd via DexKit during patch initialization (while dexkit bridge is open)
-    var cachedIsAdMethod: Method? = runCatching {
+    val dexkitIsAdMethod: Method? = runCatching {
         ::mediaIsAdMethod.method.apply {
             isAccessible = true
             Logger.printInfo { "HushThreads: Resolved Media.isAd via DexKit: $name" }
         }
     }.getOrNull()
-
-    fun initMethods() {
-        if (resolved) return
-        resolved = true
-        try {
-            if (mediaClass == null) {
-                mediaClass = runCatching { classLoader.loadClass(MEDIA_CLASS) }.getOrNull()
-            }
-            if (cachedIsAdMethod == null) {
-                for (m in mediaClass?.declaredMethods.orEmpty()) {
-                    if (m.returnType == java.lang.Boolean.TYPE && m.parameterTypes.isEmpty() && !Modifier.isStatic(m.modifiers)) {
-                        if (m.name == "DKT") {
-                            m.isAccessible = true
-                            cachedIsAdMethod = m
-                            Logger.printInfo { "HushThreads: Found Media isAd method by DKT symbol: ${m.name}" }
-                            break
-                        }
-                    }
-                }
-            }
-        } catch (t: Throwable) {
-            Logger.printException({ "HushThreads: Failed to resolve Media.isAd method" }, t)
+    val resolvedIsAdMethod: Method? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        dexkitIsAdMethod ?: mediaClass?.declaredMethods?.firstOrNull { m ->
+            m.returnType == java.lang.Boolean.TYPE &&
+                m.parameterTypes.isEmpty() &&
+                !Modifier.isStatic(m.modifiers) &&
+                m.name == "DKT"
+        }?.apply {
+            isAccessible = true
+            Logger.printInfo { "HushThreads: Found Media isAd method by DKT symbol: $name" }
         }
     }
 
+    val unitTypeFieldCache = ConcurrentHashMap<Class<*>, Optional<Field>>()
+    val mediaGetterCache = ConcurrentHashMap<Class<*>, Optional<Method>>()
+
     fun isAdUnitType(item: Any?): Boolean {
         if (item == null) return false
-        if (!unitTypeFieldResolved) {
-            unitTypeFieldResolved = true
-            cachedUnitTypeField = item.javaClass.declaredFields.firstOrNull { f ->
+        val field = unitTypeFieldCache.computeIfAbsent(item.javaClass) { clazz ->
+            val found = clazz.declaredFields.firstOrNull { f ->
                 !Modifier.isStatic(f.modifiers) && f.type.isEnum &&
                     runCatching {
                         val names = (f.type.enumConstants as? Array<*>)?.mapNotNull { (it as? Enum<*>)?.name }?.toSet().orEmpty()
                         "AD" in names && "THREAD" in names
                     }.getOrDefault(false)
             }?.apply { isAccessible = true }
-        }
-        val unitType = runCatching { cachedUnitTypeField?.get(item) as? Enum<*> }.getOrNull() ?: return false
+            Optional.ofNullable(found)
+        }.orElse(null) ?: return false
+        val unitType = runCatching { field.get(item) as? Enum<*> }.getOrNull() ?: return false
         return unitType.name in AD_UNIT_TYPES
     }
 
     fun getMediaFromItem(item: Any?): Any? {
-        if (item == null || mediaClass == null) return null
-        if (cachedMediaGetter != null) {
-            return runCatching { cachedMediaGetter!!.invoke(item) }.getOrNull()
-        }
-        for (m in item.javaClass.declaredMethods) {
-            if (m.returnType == mediaClass && m.parameterTypes.isEmpty() && !Modifier.isStatic(m.modifiers)) {
-                m.isAccessible = true
-                cachedMediaGetter = m
-                return runCatching { m.invoke(item) }.getOrNull()
-            }
-        }
-        return null
+        val mc = mediaClass ?: return null
+        if (item == null) return null
+        val getter = mediaGetterCache.computeIfAbsent(item.javaClass) { clazz ->
+            val found = clazz.declaredMethods.firstOrNull { m ->
+                m.returnType == mc && m.parameterTypes.isEmpty() && !Modifier.isStatic(m.modifiers)
+            }?.apply { isAccessible = true }
+            Optional.ofNullable(found)
+        }.orElse(null) ?: return null
+        return runCatching { getter.invoke(item) }.getOrNull()
     }
 
     fun isAd(media: Any?): Boolean {
-        if (media == null || cachedIsAdMethod == null) return false
-        return runCatching { cachedIsAdMethod!!.invoke(media) as? Boolean ?: false }.getOrDefault(false)
+        val m = resolvedIsAdMethod ?: return false
+        if (media == null) return false
+        return runCatching { m.invoke(media) as? Boolean ?: false }.getOrDefault(false)
     }
 
     fun isAdItem(item: Any?): Boolean {
@@ -115,7 +105,6 @@ val HideThreadsAds = patch(
     val filterListHook = object : XC_MethodHook() {
         @Suppress("UNCHECKED_CAST")
         override fun beforeHookedMethod(param: MethodHookParam) {
-            initMethods()
             val listIndex = param.args.indexOfFirst { it is List<*> }
             if (listIndex == -1) return
             val list = param.args[listIndex] as? List<Any?> ?: return
@@ -154,7 +143,6 @@ val HideThreadsAds = patch(
             itemWrites.forEach { method ->
                 method.hookMethod(object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
-                        initMethods()
                         val item = param.args.firstOrNull() ?: return
                         if (isAdItem(item)) {
                             param.result = doneUnit
@@ -172,25 +160,20 @@ val HideThreadsAds = patch(
     runCatching {
         val noPageCode = runCatching { ::forYouAdInsertNoPageField.field.apply { isAccessible = true }.get(null) }.getOrNull()
         if (noPageCode != null) {
-            var cachedInsertItemField: Field? = null
-            var insertFieldResolved = false
+            val cachedInsertItemField = AtomicReference<Field?>(null)
             ::forYouAdInsertMethod.hookMethod(object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    initMethods()
                     var hit = param.args.any { arg -> arg != null && isAdItem(arg) }
                     if (!hit) {
                         val holder = param.args.firstOrNull { it != null && !it.javaClass.isPrimitive && it !is Number && it !is String }
                         if (holder != null) {
-                            if (!insertFieldResolved) {
-                                insertFieldResolved = true
-                                cachedInsertItemField = holder.javaClass.declaredFields.firstOrNull { f ->
-                                    if (Modifier.isStatic(f.modifiers) || f.type.isPrimitive || f.type == String::class.java) return@firstOrNull false
-                                    f.isAccessible = true
-                                    val candidate = runCatching { f.get(holder) }.getOrNull() ?: return@firstOrNull false
-                                    isAdItem(candidate) || getMediaFromItem(candidate) != null
-                                }?.apply { isAccessible = true }
-                            }
-                            val item = runCatching { cachedInsertItemField?.get(holder) }.getOrNull()
+                            val field = cachedInsertItemField.get() ?: holder.javaClass.declaredFields.firstOrNull { f ->
+                                if (Modifier.isStatic(f.modifiers) || f.type.isPrimitive || f.type == String::class.java) return@firstOrNull false
+                                f.isAccessible = true
+                                val candidate = runCatching { f.get(holder) }.getOrNull() ?: return@firstOrNull false
+                                isAdItem(candidate) || getMediaFromItem(candidate) != null
+                            }?.apply { isAccessible = true }?.also { cachedInsertItemField.compareAndSet(null, it) }
+                            val item = runCatching { field?.get(holder) }.getOrNull()
                             if (item != null && isAdItem(item)) {
                                 hit = true
                             }

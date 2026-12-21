@@ -8,6 +8,8 @@ import io.github.nexalloy.morphe.strings
 import io.github.nexalloy.patch
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
 
 private val AD_ROLES = setOf(
     "SEARCH_ADS",
@@ -80,19 +82,18 @@ val HideSponsoredSearchResults = patch(
         }
     }.getOrNull()
 
-    var cachedRoleField: Field? = null
-    var roleFieldResolved = false
+    val roleFieldCache = ConcurrentHashMap<Class<*>, Optional<Field>>()
 
     fun findRoleField(item: Any): Field? {
-        if (roleFieldResolved) return cachedRoleField
-        roleFieldResolved = true
-        cachedRoleField = item.javaClass.declaredFields.firstOrNull { f ->
-            !Modifier.isStatic(f.modifiers) && f.type.isEnum &&
-                runCatching {
-                    (f.type.enumConstants as? Array<*>)?.any { (it as? Enum<*>)?.name == "SEARCH_ADS" } == true
-                }.getOrDefault(false)
-        }?.apply { isAccessible = true }
-        return cachedRoleField
+        return roleFieldCache.computeIfAbsent(item.javaClass) { clazz ->
+            val found = clazz.declaredFields.firstOrNull { f ->
+                !Modifier.isStatic(f.modifiers) && f.type.isEnum &&
+                    runCatching {
+                        (f.type.enumConstants as? Array<*>)?.any { (it as? Enum<*>)?.name == "SEARCH_ADS" } == true
+                    }.getOrDefault(false)
+            }?.apply { isAccessible = true }
+            Optional.ofNullable(found)
+        }.orElse(null)
     }
 
     fun isAdModule(item: Any?): Boolean {
@@ -104,7 +105,7 @@ val HideSponsoredSearchResults = patch(
 
     val hook = object : XC_MethodHook() {
         override fun afterHookedMethod(param: MethodHookParam) {
-            if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_SEARCH_RESULTS, true)) return
+            if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_SEARCH_RESULTS)) return
             val list = param.result as? List<*> ?: return
             if (list.isEmpty() || list.none(::isAdModule)) return
 

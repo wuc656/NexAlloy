@@ -80,7 +80,7 @@ val HideSponsoredMarketplaceListings = patch(
     runCatching {
         MarketplaceSendRequestFingerprint.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_MARKETPLACE, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_MARKETPLACE)) return
                 val args = param.args ?: return
                 val mapInterface = readableMapClass ?: return
                 val getString = getStringMethod ?: return

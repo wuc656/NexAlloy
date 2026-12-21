@@ -51,7 +51,7 @@ val ViewStoriesAnonymously = patch(
     runCatching {
         ::storySeenSenderMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (FacebookSettings.isEnabled(FacebookSettings.KEY_VIEW_STORIES_ANONYMOUSLY, false)) {
+                if (FacebookSettings.isEnabled(FacebookSettings.KEY_VIEW_STORIES_ANONYMOUSLY)) {
                     param.result = null
                 }
             }

@@ -80,7 +80,7 @@ val SanitizeSharingLinks = patch(
     runCatching {
         ExternalShareTrackerFingerprint.hookMethod(object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_SANITIZE_SHARING_LINKS, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_SANITIZE_SHARING_LINKS)) return
                 val link = param.result as? String ?: return
                 param.result = sanitizeUrl(link)
             }
@@ -91,7 +91,7 @@ val SanitizeSharingLinks = patch(
     runCatching {
         ::linkSharingCacheReadMethod.hookMethod {
             before { param ->
-                if (FacebookSettings.isEnabled(FacebookSettings.KEY_SANITIZE_SHARING_LINKS, true)) {
+                if (FacebookSettings.isEnabled(FacebookSettings.KEY_SANITIZE_SHARING_LINKS)) {
                     Logger.printDebug { "SanitizeSharingLinks: Bypassed /share/ wrapped URL cache" }
                     param.result = null
                 }
@@ -106,7 +106,7 @@ val SanitizeSharingLinks = patch(
         if (setPrimaryClipMethod != null) {
             XposedBridge.hookMethod(setPrimaryClipMethod, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_SANITIZE_SHARING_LINKS, true)) return
+                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_SANITIZE_SHARING_LINKS)) return
                     val clip = param.args?.getOrNull(0) as? ClipData ?: return
                     if (clip.itemCount > 0) {
                         val text = clip.getItemAt(0)?.text?.toString() ?: return

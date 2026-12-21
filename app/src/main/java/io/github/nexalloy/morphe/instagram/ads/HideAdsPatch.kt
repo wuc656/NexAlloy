@@ -10,6 +10,9 @@ import io.github.nexalloy.scopedHook
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.concurrent.ConcurrentHashMap
+
+private class FeedItemFields(val postField: Field?, val kindField: Field?)
 
 private val AD_PIVOT_UNITS = setOf("INTENT_AWARE_AD_PIVOT", "STAND_ALONE_MULTI_AD_PIVOT")
 
@@ -31,32 +34,30 @@ val HideInstagramAds = patch(
     val adDetailsValueField: Field? = if (adDetailsMethod == null) {
         runCatching { ::mediaAdDetailsValueField.field.apply { isAccessible = true } }.getOrNull()
     } else null
-    var postField: Field? = null
-    var kindField: Field? = null
-    var itemResolved = false
+    val itemFieldsCache = ConcurrentHashMap<Class<*>, FeedItemFields>()
 
     runCatching {
         ::feedItemParserFingerprint.hookMethod(object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 val item = param.result ?: return
-                if (!itemResolved) {
-                    itemResolved = true
-                    val itemClass = item.javaClass
-                    postField = itemClass.declaredFields.firstOrNull { f ->
+                val fields = itemFieldsCache.computeIfAbsent(item.javaClass) { itemClass ->
+                    val pf = itemClass.declaredFields.firstOrNull { f ->
                         !Modifier.isStatic(f.modifiers) && f.type == mediaClass
                     }?.apply { isAccessible = true }
 
-                    kindField = itemClass.declaredFields.firstOrNull { f ->
+                    val kf = itemClass.declaredFields.firstOrNull { f ->
                         !Modifier.isStatic(f.modifiers) && f.type.isEnum &&
                             runCatching {
                                 val names = (f.type.enumConstants as? Array<*>)?.mapNotNull { (it as? Enum<*>)?.name }?.toSet().orEmpty()
                                 AD_PIVOT_UNITS.all { it in names }
                             }.getOrDefault(false)
                     }?.apply { isAccessible = true }
+
+                    FeedItemFields(pf, kf)
                 }
 
                 // Check if item kind is an ad pivot
-                val kind = runCatching { kindField?.get(item) as? Enum<*> }.getOrNull()
+                val kind = runCatching { fields.kindField?.get(item) as? Enum<*> }.getOrNull()
                 if (kind != null && kind.name in AD_PIVOT_UNITS) {
                     Logger.printDebug { "HushGram: Dropped ${kind.name} item from parsed feed" }
                     param.result = null
@@ -64,7 +65,7 @@ val HideInstagramAds = patch(
                 }
 
                 // Check if item's Media post carries "injected" ad details
-                val post = runCatching { postField?.get(item) }.getOrNull()
+                val post = runCatching { fields.postField?.get(item) }.getOrNull()
                 if (post != null) {
                     val details = when {
                         adDetailsMethod != null -> runCatching { adDetailsMethod.invoke(post) }.getOrNull()

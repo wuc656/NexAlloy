@@ -5,10 +5,77 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import io.github.nexalloy.morphe.findClassDirect
 import io.github.nexalloy.morphe.findMethodDirect
+import io.github.nexalloy.morphe.findMethodListDirect
+import io.github.nexalloy.morphe.strings
 import io.github.nexalloy.patch
+import java.lang.reflect.Modifier
 
 private const val PREMIUM_CALL_GATE = "com.linecorp.voip2.feature.premiumcall.a"
 private const val MEDIA_TYPE_CLASS = "com.linecorp.andromeda.core.session.constant.MediaType"
+
+val lineCallRecordingGateMethods = findMethodListDirect {
+    val labToString = findMethod {
+        matcher {
+            name = "toString"
+            returnType = "java.lang.String"
+            strings("Lab(isSupported=")
+        }
+    }.singleOrNull()
+
+    if (labToString != null) {
+        val officialToString = findMethod {
+            matcher {
+                name = "toString"
+                returnType = "java.lang.String"
+                strings("Official(isSupported=")
+            }
+        }.single()
+
+        val labClass = labToString.declaredClass!!
+        val officialClass = officialToString.declaredClass!!
+        val stateInterface = labClass.interfaces.single().name
+
+        val labSupported = labClass.methods.single {
+            it.returnTypeName == "boolean" && it.paramTypeNames.isEmpty() && !Modifier.isStatic(it.modifiers)
+        }
+        val officialSupported = officialClass.methods.single {
+            it.returnTypeName == "boolean" && it.paramTypeNames.isEmpty() && !Modifier.isStatic(it.modifiers)
+        }
+
+        val planLambda = findMethod {
+            matcher {
+                name = "invoke"
+                returnType = "java.lang.Object"
+                paramTypes("java.lang.Object")
+                addInvoke {
+                    declaredClass(stateInterface)
+                    returnType = "boolean"
+                    paramCount = 0
+                }
+            }
+        }.single { m ->
+            val zeroArgBoolInvokes = m.invokes.filter {
+                it.returnTypeName == "boolean" &&
+                    it.paramTypeNames.isEmpty() &&
+                    it.declaredClassName != stateInterface
+            }
+            val owners = zeroArgBoolInvokes.map { it.declaredClassName }.toSet()
+            owners.size == 1 && zeroArgBoolInvokes.map { it.name }.toSet().size == 2
+        }
+
+        listOf(labSupported, officialSupported, planLambda)
+    } else {
+        val legacyMethods = findMethod {
+            matcher {
+                declaredClass(PREMIUM_CALL_GATE)
+                returnType = "boolean"
+                paramCount = 0
+            }
+        }
+        require(legacyMethods.isNotEmpty()) { "No boolean() gate methods found in $PREMIUM_CALL_GATE" }
+        legacyMethods
+    }
+}
 
 val lineCallRecordingLimitMethod = findMethodDirect {
     findMethod {
@@ -48,17 +115,13 @@ val UnlockLineCallRecording = patch(
     use = false
 ) {
     runCatching {
-        val gate = classLoader.loadClass(PREMIUM_CALL_GATE)
-        listOf("d", "e").forEach { methodName ->
+        ::lineCallRecordingGateMethods.dexMethodList.forEach { m ->
             runCatching {
-                val m = gate.getDeclaredMethod(methodName)
-                if (m.returnType == Boolean::class.javaPrimitiveType) {
-                    XposedBridge.hookMethod(m, object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            param.result = true
-                        }
-                    })
-                }
+                XposedBridge.hookMethod(m.toMethod(), object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        param.result = if (m.returnTypeName == "boolean") true else java.lang.Boolean.TRUE
+                    }
+                })
             }
         }
     }

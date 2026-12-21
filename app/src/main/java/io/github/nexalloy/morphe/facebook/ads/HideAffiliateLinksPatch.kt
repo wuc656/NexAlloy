@@ -159,7 +159,7 @@ val HideAffiliateLinks = patch(
                 val isBool = method.returnType == Boolean::class.javaPrimitiveType
                 XposedBridge.hookMethod(method, object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
-                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return
+                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS)) return
                         Logger.printDebug { "Hide affiliate links: Blocked floating card" }
                         param.result = if (isBool) false else null
                     }
@@ -188,7 +188,7 @@ val HideAffiliateLinks = patch(
                         runCatching {
                             gate.hookMethod {
                                 before { param ->
-                                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return@before
+                                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS)) return@before
                                     if (param.args.lastOrNull() == targetIndex) {
                                         Logger.printDebug { "Hide affiliate links: Blocked floating card gate ($targetIndex)" }
                                         param.result = false
@@ -206,7 +206,7 @@ val HideAffiliateLinks = patch(
     runCatching {
         ::affiliateFeedFooterIdMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS)) return
                 Logger.printDebug { "Hide affiliate links: Suppressed feed product footer" }
                 param.result = null
             }
@@ -219,7 +219,7 @@ val HideAffiliateLinks = patch(
             runCatching {
                 predicate.hookMethod {
                     before { param ->
-                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS, true)) return@before
+                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_AFFILIATE_LINKS)) return@before
                         Logger.printDebug { "Hide affiliate links: Suppressed reel overlay card" }
                         param.result = false
                     }

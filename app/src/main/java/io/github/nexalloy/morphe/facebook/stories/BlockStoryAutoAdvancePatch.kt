@@ -27,7 +27,7 @@ val BlockStoryAutoAdvance = patch(
     runCatching {
         ::storyAutoAdvanceMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (FacebookSettings.isEnabled(FacebookSettings.KEY_STOP_STORY_AUTO_ADVANCE, false)) {
+                if (FacebookSettings.isEnabled(FacebookSettings.KEY_STOP_STORY_AUTO_ADVANCE)) {
                     param.result = null
                 }
             }

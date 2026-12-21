@@ -31,7 +31,6 @@ object FacebookSettings {
     const val KEY_DONT_SEND_REEL_WATCH_HISTORY = "hushfacebook_dont_send_reel_watch_history"
     const val KEY_VIEW_STORIES_ANONYMOUSLY = "hushfacebook_view_stories_anonymously"
     const val KEY_STOP_STORY_AUTO_ADVANCE = "hushfacebook_stop_story_auto_advance"
-    const val KEY_HOLD_REEL_FOR_2X = "hushfacebook_hold_reel_for_2x"
     const val KEY_DEFAULT_PLAYBACK_QUALITY = "hushfacebook_default_playback_quality"
     const val KEY_PLAYBACK_QUALITY = "hushfacebook_playback_quality"
     const val KEY_BLOCK_GAME_ADS = "hushfacebook_block_game_ads"
@@ -65,7 +64,6 @@ object FacebookSettings {
         KEY_DONT_SEND_REEL_WATCH_HISTORY to "Don't send reel watch history",
         KEY_VIEW_STORIES_ANONYMOUSLY to "View stories anonymously",
         KEY_STOP_STORY_AUTO_ADVANCE to "Stop Story auto-advance",
-        KEY_HOLD_REEL_FOR_2X to "Hold a reel for 2x",
         KEY_DEFAULT_PLAYBACK_QUALITY to "Default playback quality",
         KEY_BLOCK_GAME_ADS to "Block Instant Games ads",
         KEY_BLOCK_FEED_AUTO_REFRESH to "Block feed auto refresh",
@@ -98,11 +96,48 @@ object FacebookSettings {
         return true
     }
 
-    fun isEnabled(key: String, default: Boolean = true): Boolean {
+    val DEFAULT_VALUES: Map<String, Boolean> = mapOf(
+        // Ads-only defaults = true
+        KEY_HIDE_SPONSORED_POSTS to true,
+        KEY_HIDE_PROMOTED_POSTS to true,
+        KEY_HIDE_SPONSORED_PROFILE_POSTS to true,
+        KEY_HIDE_AFFILIATE_LINKS to true,
+        KEY_HIDE_SPONSORED_STORIES to true,
+        KEY_HIDE_SPONSORED_REELS to true,
+        KEY_HIDE_SPONSORED_MARKETPLACE to true,
+        KEY_HIDE_SPONSORED_SEARCH_RESULTS to true,
+        KEY_BLOCK_AD_PREFETCH to true,
+        KEY_BLOCK_AD_TELEMETRY to true,
+        KEY_DISABLE_AUDIENCE_NETWORK to true,
+        KEY_BLOCK_GAME_ADS to true,
+        // Non-ad features default = false
+        KEY_HIDE_SUGGESTED_POSTS to false,
+        KEY_HIDE_REELS_IN_FEED to false,
+        KEY_HIDE_META_AI_QUESTIONS to false,
+        KEY_HIDE_FEEDS_HEADER to false,
+        KEY_KEEP_POST_DATES to false,
+        KEY_BLOCK_FEED_AUTO_REFRESH to false,
+        KEY_HIDE_SUGGESTED_STORIES to false,
+        KEY_VIEW_STORIES_ANONYMOUSLY to false,
+        KEY_STOP_STORY_AUTO_ADVANCE to false,
+        KEY_HIDE_REEL_PROMPTS to false,
+        KEY_DONT_SEND_REEL_WATCH_HISTORY to false,
+        KEY_REELS_PIP to false,
+        KEY_DEFAULT_PLAYBACK_QUALITY to false,
+        KEY_BLOCK_PROMO_NOTIFS to false,
+        KEY_BOTTOM_TAB_BAR to false,
+        KEY_SANITIZE_SHARING_LINKS to false,
+        KEY_EXTERNAL_BROWSER to false
+    )
+
+    fun defaultFor(key: String): Boolean = DEFAULT_VALUES[key] ?: false
+
+    fun isEnabled(key: String): Boolean {
         // If NexAlloy has disabled this patch entirely, it is disabled.
         if (!isPatchEnabledInNexAlloy(key)) {
             return false
         }
+        val default = defaultFor(key)
         return prefs?.getBoolean(key, default) ?: default
     }
 

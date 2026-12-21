@@ -415,7 +415,7 @@ val HideSponsoredReels = patch(
         runCatching {
             fp.hookMethod {
                 before { param ->
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                     Logger.printDebug { "Hide sponsored reels: Blocked ad insertion" }
                     param.result = null // Returns void immediately
                 }
@@ -431,7 +431,7 @@ val HideSponsoredReels = patch(
         runCatching {
             fp.hookMethod {
                 before { param ->
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                     Logger.printDebug { "Hide sponsored reels: Held ad pool vend to null" }
                     param.result = null
                 }
@@ -443,7 +443,7 @@ val HideSponsoredReels = patch(
             runCatching {
                 method.hookMethod {
                     before { param ->
-                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                         Logger.printDebug { "Hide sponsored reels: Held FbShorts ad pool vend to null" }
                         param.result = null
                     }
@@ -455,7 +455,7 @@ val HideSponsoredReels = patch(
             runCatching {
                 method.hookMethod {
                     before { param ->
-                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                         if (fbShortsPool.isInstance(param.thisObject)) {
                             Logger.printDebug { "Hide sponsored reels: Held FbShorts inherited pool vend to null" }
                             param.result = null
@@ -472,7 +472,7 @@ val HideSponsoredReels = patch(
             runCatching {
                 sender.hookMethod {
                     before { param ->
-                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                         Logger.printDebug { "Hide sponsored reels: Held ProfileReelsAsyncAdsQuery" }
                         param.result = null
                     }
@@ -502,7 +502,7 @@ val HideSponsoredReels = patch(
         if (insertPage != null) {
             XposedBridge.hookMethod(insertPage, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return
+                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return
                     val filtered = filterCollectionAds(param.args.getOrNull(1) as? Collection<*>, adBaseClass) ?: return
                     param.args[1] = filtered
                     Logger.printDebug { "Hide sponsored reels: Filtered embedded ads from insertPage" }
@@ -512,7 +512,7 @@ val HideSponsoredReels = patch(
         if (announcePage != null) {
             XposedBridge.hookMethod(announcePage, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return
+                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return
                     val filtered = filterCollectionAds(param.args.getOrNull(1) as? Collection<*>, adBaseClass) ?: return
                     param.args[1] = filtered
                     Logger.printDebug { "Hide sponsored reels: Filtered embedded ads from announcePage" }
@@ -528,7 +528,7 @@ val HideSponsoredReels = patch(
         if (addSectionPage != null) {
             XposedBridge.hookMethod(addSectionPage, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return
+                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return
                     val filtered = filterSectionListAds(param.args.getOrNull(0) as? List<*>, adBaseClass) ?: return
                     param.args[0] = filtered
                     Logger.printDebug { "Hide sponsored reels: Filtered embedded ads from section wrapper" }
@@ -541,7 +541,7 @@ val HideSponsoredReels = patch(
     runCatching {
         ::reelsAdBreakBannerFetchMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return
                 val failed = createFailedFuture(classLoader) ?: return
                 Logger.printDebug { "Hide sponsored reels: Blocked banner ad-break fetch" }
                 param.result = failed
@@ -554,7 +554,7 @@ val HideSponsoredReels = patch(
         ::reelsAdBreakFetchMethod.hookMethod(
             scopedHook(submitMethod) {
                 before { param ->
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                     val expectedReturnType = submitMethod.returnType
                     val failed = createFailedFuture(classLoader)
                     if (failed != null && expectedReturnType.isAssignableFrom(failed.javaClass)) {
@@ -579,7 +579,7 @@ val HideSponsoredReels = patch(
                 ::reelsAdBreakFetchMethod.hookMethod(
                     scopedHook(taskFutureMethod.toMethod()) {
                         before { param ->
-                            if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                            if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                             val failed = createFailedFuture(classLoader) ?: return@before
                             Logger.printDebug { "Hide sponsored reels: Blocked 590 banner task future getter" }
                             param.result = failed
@@ -594,7 +594,7 @@ val HideSponsoredReels = patch(
             runCatching {
                 method.hookMethod {
                     before { param ->
-                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                        if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                         val failed = createFailedFuture(classLoader) ?: return@before
                         Logger.printDebug { "Hide sponsored reels: Blocked video ad-break fetch" }
                         param.result = failed
@@ -613,7 +613,7 @@ val HideSponsoredReels = patch(
                 queryMethod.hookMethod(
                     scopedHook(execMethod.toMethod()) {
                         before { param ->
-                            if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return@before
+                            if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return@before
                             val failed = createFailedFuture(classLoader) ?: return@before
                             Logger.printDebug { "Hide sponsored reels: Blocked GraphQL Reels ad query executor submit" }
                             param.result = failed
@@ -627,7 +627,7 @@ val HideSponsoredReels = patch(
         val deferredStateClass = ::reelsDeferredCardStateClass.clazz
         ::reelsUnresolvedAdTickMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_REELS)) return
                 if (!deferredStateClass.isInstance(param.thisObject)) return
                 Logger.printDebug { "Hide sponsored reels: Stopped unresolved ad poller" }
                 param.result = -1L

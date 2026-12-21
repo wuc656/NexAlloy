@@ -59,7 +59,15 @@ private fun queryRecentMessages(context: Context, chatId: String, limit: Int = 8
             val locale = Locale.getDefault()
             val msgs = ArrayList<RecentLineMsg>()
             db.rawQuery(
-                "SELECT from_mid, content, created_time, type, attachement_type FROM chat_history WHERE chat_id = ? ORDER BY created_time DESC LIMIT ?",
+                """
+                SELECT h.from_mid, h.content, h.created_time, h.type, h.attachement_type,
+                       c.overridden_name, c.addressbook_name, c.name
+                FROM chat_history h
+                LEFT JOIN contacts c ON c.m_id = h.from_mid
+                WHERE h.chat_id = ?
+                ORDER BY h.created_time DESC
+                LIMIT ?
+                """.trimIndent(),
                 arrayOf(chatId, limit.toString())
             ).use { cursor ->
                 while (cursor.moveToNext()) {
@@ -76,19 +84,10 @@ private fun queryRecentMessages(context: Context, chatId: String, limit: Int = 8
                     val senderName = if (fromMid.isEmpty()) {
                         "LINE"
                     } else {
-                        runCatching {
-                            db.rawQuery(
-                                "SELECT overridden_name, addressbook_name, name FROM contacts WHERE m_id = ? LIMIT 1",
-                                arrayOf(fromMid)
-                            ).use { c2 ->
-                                if (c2.moveToFirst()) {
-                                    c2.getString(0)?.takeIf { it.isNotBlank() }
-                                        ?: c2.getString(1)?.takeIf { it.isNotBlank() }
-                                        ?: c2.getString(2)?.takeIf { it.isNotBlank() }
-                                        ?: "LINE"
-                                } else "LINE"
-                            }
-                        }.getOrDefault("LINE")
+                        cursor.getString(5)?.takeIf { it.isNotBlank() }
+                            ?: cursor.getString(6)?.takeIf { it.isNotBlank() }
+                            ?: cursor.getString(7)?.takeIf { it.isNotBlank() }
+                            ?: "LINE"
                     }
                     msgs.add(RecentLineMsg(senderName, body, time))
                 }

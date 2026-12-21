@@ -27,7 +27,7 @@ val HideFeedsHeader = patch(
     if (navBarMethod != null) {
         XposedBridge.hookMethod(navBarMethod, object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
-                if (FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_FEEDS_HEADER, false)) {
+                if (FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_FEEDS_HEADER)) {
                     param.result = false
                 }
             }

@@ -71,7 +71,7 @@ val ReelsPip = patch(
     runCatching {
         ::fbReelsPipCheckMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_REELS_PIP, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_REELS_PIP)) return
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
                 val activity = param.args?.firstOrNull() as? Activity ?: return
                 val hasFeature = runCatching {
@@ -88,7 +88,7 @@ val ReelsPip = patch(
     runCatching {
         val gateHook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_REELS_PIP, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_REELS_PIP)) return
                 Logger.printDebug { "ReelsPip: Enabled Reels PiP surface gate" }
                 param.result = true
             }

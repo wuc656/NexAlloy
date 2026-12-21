@@ -4,7 +4,12 @@ import android.app.Activity
 import app.morphe.extension.shared.Logger
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
+import io.github.nexalloy.FingerprintNotApplicableException
+import io.github.nexalloy.morphe.Opcode
+import io.github.nexalloy.morphe.findClassDirect
+import io.github.nexalloy.morphe.findFieldDirect
 import io.github.nexalloy.morphe.findMethodDirect
+import io.github.nexalloy.morphe.opcodeEnum
 import io.github.nexalloy.morphe.strings
 import io.github.nexalloy.patch
 import java.util.Collections
@@ -35,6 +40,23 @@ val lineVoomSchemeHandlerMethod = findMethodDirect {
             strings("hashtaglist", "deleteCache")
         }
     }.single()
+}
+
+val lineVoomNotHandledField = findFieldDirect {
+    val code = lineVoomSchemeHandlerMethod().instructions.toList()
+    val idx = code.indices.first { i ->
+        code[i].opcodeEnum == Opcode.SGET_OBJECT &&
+            code.getOrNull(i + 1)?.opcodeEnum == Opcode.RETURN_OBJECT
+    }
+    code[idx].fieldRef!!
+}
+
+val lineVoomActivityClass = findClassDirect {
+    findClass {
+        matcher {
+            className(VOOM_ACTIVITY)
+        }
+    }.singleOrNull() ?: throw FingerprintNotApplicableException("$VOOM_ACTIVITY not present in this build")
 }
 
 private object LineTabFilter {
@@ -90,9 +112,7 @@ val HideLineVoomTab = patch(
     // Intercept line://home/* VOOM scheme handler
     runCatching {
         val handlerMethod = ::lineVoomSchemeHandlerMethod.method
-        val resultClass = handlerMethod.returnType
-        val companionField = resultClass.getDeclaredField("b").apply { isAccessible = true }
-        val notHandled = companionField.get(null)
+        val notHandled = ::lineVoomNotHandledField.field.apply { isAccessible = true }.get(null)
         XposedBridge.hookMethod(handlerMethod, object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 if (notHandled != null) {
@@ -105,8 +125,8 @@ val HideLineVoomTab = patch(
 
     // Close standalone LineVoomActivity immediately after super.onCreate
     runCatching {
-        val voomActivity = classLoader.loadClass(VOOM_ACTIVITY)
-        val onCreate = voomActivity.getDeclaredMethod("onCreate", android.os.Bundle::class.java)
+        val voomActivity = ::lineVoomActivityClass.clazz
+        val onCreate = voomActivity.getMethod("onCreate", android.os.Bundle::class.java)
         XposedBridge.hookMethod(onCreate, object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 Logger.printDebug { "LINE DisableVoom: Finishing LineVoomActivity" }

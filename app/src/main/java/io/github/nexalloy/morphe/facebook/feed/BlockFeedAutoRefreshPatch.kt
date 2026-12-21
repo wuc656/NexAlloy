@@ -95,7 +95,7 @@ val BlockFeedAutoRefresh = patch(
         ::fbUserLeftAppMethod.hookMethod(
             scopedHook(scheduleMethod) {
                 before { param ->
-                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_FEED_AUTO_REFRESH, true)) return@before
+                    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_FEED_AUTO_REFRESH)) return@before
                     Logger.printDebug { "BlockFeedAutoRefresh: Skipped background loader reset schedule" }
                     param.result = null
                 }
@@ -108,7 +108,7 @@ val BlockFeedAutoRefresh = patch(
         val isEmptyMethod = ::fbWarmStartIsEmptyMethod.method.apply { isAccessible = true }
         ::fbWarmStartRefreshMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_FEED_AUTO_REFRESH, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_FEED_AUTO_REFRESH)) return
                 val isEmpty = runCatching { isEmptyMethod.invoke(param.thisObject) as? Boolean }.getOrNull() ?: true
                 if (!isEmpty) {
                     Logger.printDebug { "BlockFeedAutoRefresh: Skipped warm-start feed refresh" }
@@ -124,7 +124,7 @@ val BlockFeedAutoRefresh = patch(
         val returnsVoid = revisitMethod.returnType == Void.TYPE
         ::fbRefreshForRevisitMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_FEED_AUTO_REFRESH, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_FEED_AUTO_REFRESH)) return
                 val reason = param.args.getOrNull(4) as? String
                 if (reason in AUTOMATIC_REASONS) {
                     Logger.printDebug { "BlockFeedAutoRefresh: Skipped revisit refresh ($reason)" }

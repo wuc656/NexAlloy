@@ -115,18 +115,11 @@ val lineCmsPopupGateMethods = findMethodListDirect {
 val lineFontSlimBannerStateClass = io.github.nexalloy.morphe.findClassDirect {
     findMethod {
         matcher {
-            name = "<init>"
-        }
-    }
-    findMethod {
-        matcher {
             name = "toString"
             returnType = "java.lang.String"
             strings("SlimBannerState(isVisible=")
         }
-    }.single().let { m ->
-        findClass { matcher { className(m.declaredClassName) } }.single()
-    }
+    }.single().declaredClass!!
 }
 
 val DisableLinePremium = patch(

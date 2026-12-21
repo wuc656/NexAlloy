@@ -71,7 +71,7 @@ val BlockInstantGamesAds = patch(
     runCatching {
         ::instantGamesPostMessageMethod.hookMethod {
             before { param ->
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_GAME_ADS, true)) return@before
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BLOCK_GAME_ADS)) return@before
                 val message = param.args?.getOrNull(0) as? String ?: return@before
                 val json = runCatching { JSONObject(message) }.getOrNull() ?: return@before
                 val type = json.optString("type", "").lowercase()

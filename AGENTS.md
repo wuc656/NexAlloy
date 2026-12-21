@@ -26,7 +26,7 @@
 - **Instagram** ([SysAdminDoc/HushGram](https://github.com/SysAdminDoc/HushGram))
   - Hook `adInjectorFingerprint` to return `false`, filter server-embedded `"injected"` sponsored posts (excluding String tracking-token getter on 454+) & ad pivots (`INTENT_AWARE_AD_PIVOT`, `STAND_ALONE_MULTI_AD_PIVOT`) in `feedItemParserFingerprint`, suppress `enable_comment_ads` comment-sheet ad flags, and clear `ad_card_type` / `organic_card_type` comment-sheet cards.
 - **Telegram** ([SysAdminDoc/HushTelegram](https://github.com/SysAdminDoc/HushTelegram))
-  - Channel & Proxy Ads: Resolve `MessagesController` (`"checkPromoInfo"` / `"channel_"`), `getSponsoredMessages`, `sortDialogs`, `promoDialog`, `isLeftPromoChannel`, `DialogFilter.includesDialog` (13.3.1+ trailing boolean), and `AccountInstance.getMessagesController` via bytecode-shape DexKit lookups (R8-resilient) to return `null` on sponsored messages and hide cached sponsored proxy channels.
+  - Channel & Proxy Ads: Resolve `MessagesController` via `TL_messages_getSponsoredMessages` constructor shape (and `getSponsoredMessages`, `sortDialogs`, `promoDialog`, `isLeftPromoChannel`, `DialogFilter.includesDialog` 13.3.1+ trailing boolean, `AccountInstance.getMessagesController` via bytecode-shape DexKit lookups) so R8-obfuscated builds match reliably to return `null` on sponsored messages and hide cached sponsored proxy channels.
   - Video Player Ads: Hook `VideoAdsLoadFingerprint` (`newInstance(GET_SPONSORED_MESSAGES)`) with `XC_MethodReplacement.DO_NOTHING`.
   - Search Ads: Intercept `ConnectionsManager.sendRequest` to drop `TL_contacts_getSponsoredPeers` payloads without breaking normal global search.
 - **Twitch** ([hoomans-morphe-patches](https://github.com/arandomhooman/hoomans-morphe-patches) & [De-Vanced](https://github.com/RookieEnough/De-Vanced))
@@ -67,7 +67,7 @@ python scripts/fork_smoke_test.py pull-apks --connect <ip:port>
 # Or pass Gradle properties directly:
 ./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest -PincludeForkApps=true -PfingerprintsDir=binaries/.fork
 
-# Run device runtime smoke test (force-stop -> launch -> scan logcat for failedPatches/exceptions)
+# Run device runtime smoke test (force-stop -> launch -> scan logcat; excludes line by default unless --apps line)
 python scripts/fork_smoke_test.py smoke --connect <ip:port>
 
 # Update submodules to pinned commits

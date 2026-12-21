@@ -42,7 +42,7 @@ private fun unwrapLinkShim(uri: Uri): Uri {
 
 private fun redirectIfExternal(activity: Activity?, intent: Intent?): Boolean {
     if (activity == null || intent == null) return false
-    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_EXTERNAL_BROWSER, false)) return false
+    if (!FacebookSettings.isEnabled(FacebookSettings.KEY_EXTERNAL_BROWSER)) return false
 
     val uri = intent.data ?: return false
     if (!isWebUrl(uri)) return false

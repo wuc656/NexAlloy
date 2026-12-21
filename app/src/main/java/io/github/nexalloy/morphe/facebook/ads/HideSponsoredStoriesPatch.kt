@@ -50,7 +50,7 @@ val HideSponsoredStories = patch(
 ) {
     val passThroughHook = object : XC_MethodHook() {
         override fun beforeHookedMethod(param: MethodHookParam) {
-            if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_STORIES, true)) return
+            if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_STORIES)) return
             val method = param.method as java.lang.reflect.Method
             val listParamIndex = method.parameterTypes.indexOfLast { it.name == IMMUTABLE_LIST_CLASS_NAME }
             if (listParamIndex >= 0) {

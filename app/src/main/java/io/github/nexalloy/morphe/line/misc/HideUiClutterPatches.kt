@@ -164,6 +164,38 @@ val lineOpenUriIntentBuilderMethod = findMethodDirect {
     }
 }
 
+val lineHeaderButtonShowDotMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            declaredClass("jp.naver.line.android.common.view.header.HeaderButton")
+            returnType = "void"
+            paramTypes("int", "boolean")
+        }
+    }.single()
+}
+
+val lineSettingTextNewBadgeMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            declaredClass("com.linecorp.line.settings.base.itemview.LineUserSettingTextItemView")
+            name = "setNewBadgeVisible"
+            returnType = "void"
+            paramTypes("boolean")
+        }
+    }.single()
+}
+
+val lineSettingSwitchNewMarkMethod = findMethodDirect {
+    findMethod {
+        matcher {
+            declaredClass("com.linecorp.line.settings.base.itemview.LineUserSettingSwitchItemView")
+            name = "setIsNewMarkVisible"
+            returnType = "void"
+            paramTypes("boolean")
+        }
+    }.single()
+}
+
 val HideLineAgentIButtons = patch(
     name = "Hide LINE Agent i buttons",
     description = "Hides Agent i from the search bar, Wallet header, and keeps Agent i hidden in chats.",
@@ -275,31 +307,21 @@ val HideLineNewItemBadges = patch(
     use = false
 ) {
     runCatching {
-        val headerBtn = classLoader.loadClass("jp.naver.line.android.common.view.header.HeaderButton")
-        val resetMethod = headerBtn.declaredMethods.firstOrNull {
-            it.parameterTypes.isEmpty() && it.returnType == Void.TYPE && it.name == "b"
-        }
-        val showDot = headerBtn.getDeclaredMethod("c", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
-        XposedBridge.hookMethod(showDot, object : XC_MethodHook() {
+        ::lineHeaderButtonShowDotMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                runCatching { resetMethod?.invoke(param.thisObject) }
                 param.result = null
             }
         })
     }
     runCatching {
-        val textItem = classLoader.loadClass("com.linecorp.line.settings.base.itemview.LineUserSettingTextItemView")
-        val m = textItem.getDeclaredMethod("setNewBadgeVisible", Boolean::class.javaPrimitiveType)
-        XposedBridge.hookMethod(m, object : XC_MethodHook() {
+        ::lineSettingTextNewBadgeMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 param.args[0] = false
             }
         })
     }
     runCatching {
-        val switchItem = classLoader.loadClass("com.linecorp.line.settings.base.itemview.LineUserSettingSwitchItemView")
-        val m = switchItem.getDeclaredMethod("setIsNewMarkVisible", Boolean::class.javaPrimitiveType)
-        XposedBridge.hookMethod(m, object : XC_MethodHook() {
+        ::lineSettingSwitchNewMarkMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 param.args[0] = false
             }

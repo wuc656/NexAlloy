@@ -26,7 +26,6 @@ import io.github.nexalloy.morphe.facebook.reels.HideReelPrompts
 import io.github.nexalloy.morphe.facebook.reels.DontSendReelWatchHistory
 import io.github.nexalloy.morphe.facebook.reels.ReelsPip
 import io.github.nexalloy.morphe.facebook.media.DefaultPlaybackQuality
-import io.github.nexalloy.morphe.facebook.reels.HoldReelFor2x
 import io.github.nexalloy.morphe.facebook.navigation.TabBarAtTheBottom
 import io.github.nexalloy.morphe.facebook.settings.FacebookSettingsHook
 
@@ -62,7 +61,6 @@ val FacebookPatches = arrayOf(
     DontSendReelWatchHistory,
     ViewStoriesAnonymously,
     BlockStoryAutoAdvance,
-    HoldReelFor2x,
     DefaultPlaybackQuality,
     BlockFeedAutoRefresh,
     ReelsPip,

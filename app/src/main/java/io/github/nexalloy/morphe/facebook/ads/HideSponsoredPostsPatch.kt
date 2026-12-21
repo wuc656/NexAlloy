@@ -46,9 +46,7 @@ val HideSponsoredPosts = patch(
         if (obj == null) return false
         val simpleName = obj.javaClass.simpleName
         if (simpleName in SUGGESTED_UNITS) {
-            return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(
-                io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_SUGGESTED_POSTS, true
-            )
+            return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_SUGGESTED_POSTS)
         }
         
         val typeNameMethod = runCatching { obj.javaClass.getMethod("getTypeName") }.getOrNull()
@@ -56,13 +54,9 @@ val HideSponsoredPosts = patch(
             val typeName = runCatching { typeNameMethod.invoke(obj) as? String }.getOrNull()
             if (typeName in SUGGESTED_TYPE_NAMES) {
                 if (typeName == "ShowreelNativeFeedUnit" || typeName == "ShortFormVideoAttachmentFeedUnit") {
-                    return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(
-                        io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_REELS_IN_FEED, true
-                    )
+                    return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_REELS_IN_FEED)
                 }
-                return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(
-                    io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_SUGGESTED_POSTS, true
-                )
+                return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_SUGGESTED_POSTS)
             }
         }
         return false
@@ -72,12 +66,8 @@ val HideSponsoredPosts = patch(
         if (edge == null || (edgeClass != null && !edgeClass.isInstance(edge))) return false
         val category = runCatching { categoryGetter?.invoke(edge) as? Enum<*> }.getOrNull()
         when (category?.name) {
-            "SPONSORED" -> return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(
-                io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_SPONSORED_POSTS, true
-            )
-            "PROMOTION" -> return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(
-                io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_PROMOTED_POSTS, true
-            )
+            "SPONSORED" -> return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_SPONSORED_POSTS)
+            "PROMOTION" -> return io.github.nexalloy.morphe.facebook.settings.FacebookSettings.isEnabled(io.github.nexalloy.morphe.facebook.settings.FacebookSettings.KEY_HIDE_PROMOTED_POSTS)
         }
         
         if (cachedFeedUnitGetter != null) {

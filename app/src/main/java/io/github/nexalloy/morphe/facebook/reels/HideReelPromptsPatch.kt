@@ -69,7 +69,7 @@ val HideReelPrompts = patch(
     runCatching {
         ::reelPromptCheckMethod.hookMethod(object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
-                if (FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_REEL_PROMPTS, true)) {
+                if (FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_REEL_PROMPTS)) {
                     Logger.printDebug { "HideReelPrompts: Suppressed reel interest prompt" }
                     param.result = false
                 }

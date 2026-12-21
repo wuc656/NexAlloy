@@ -28,7 +28,7 @@ val DontSendReelWatchHistory = patch(
 ) {
     val blockHook = object : XC_MethodHook() {
         override fun beforeHookedMethod(param: MethodHookParam) {
-            if (FacebookSettings.isEnabled(FacebookSettings.KEY_DONT_SEND_REEL_WATCH_HISTORY, false)) {
+            if (FacebookSettings.isEnabled(FacebookSettings.KEY_DONT_SEND_REEL_WATCH_HISTORY)) {
                 param.result = null
             }
         }

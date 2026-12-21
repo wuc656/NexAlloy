@@ -73,7 +73,7 @@ val TabBarAtTheBottom = patch(
     runCatching {
         val hook = object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BOTTOM_TAB_BAR, false)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_BOTTOM_TAB_BAR)) return
 
                 val matchesKey = param.args?.any { arg ->
                     arg != null && ((overrideKeyObj != null && arg === overrideKeyObj) || arg.toString().contains(OVERRIDE_KEY))

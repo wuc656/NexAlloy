@@ -83,7 +83,7 @@ val HideSuggestedStories = patch(
     runCatching {
         StoryPostProcessFingerprint.hookMethod(object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SUGGESTED_STORIES, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SUGGESTED_STORIES)) return
                 val trayData = param.result ?: return
                 for (field in trayData.javaClass.declaredFields) {
                     if (List::class.java.isAssignableFrom(field.type)) {

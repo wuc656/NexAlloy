@@ -104,7 +104,16 @@ data class VersionInfo(val versionCode: Int, val versionName: String) {
 const val OWNER = "wuc656"
 const val REPO = "NexAlloy"
 internal const val NEXALLOY_PROJECT_URL = "https://github.com/$OWNER/$REPO"
-internal const val MODULE_BUILD_LABEL = "${BuildConfig.VERSION_NAME} (${BuildConfig.COMMIT_HASH})"
+internal val MODULE_BUILD_LABEL = buildString {
+    append(BuildConfig.VERSION_NAME)
+    if (BuildConfig.RELEASE_TAG.isNotBlank() && BuildConfig.RELEASE_TAG != BuildConfig.VERSION_NAME) {
+        append('-')
+        append(BuildConfig.RELEASE_TAG)
+    }
+    append(" (")
+    append(BuildConfig.COMMIT_HASH)
+    append(')')
+}
 const val currentVersionCode = BuildConfig.VERSION_CODE
 const val CHECK_BETA_UPDATES = "check_beta_updates"
 const val ACTION_CHECK_MODULE_UPDATE = "io.github.nexalloy.action.CHECK_MODULE_UPDATE"

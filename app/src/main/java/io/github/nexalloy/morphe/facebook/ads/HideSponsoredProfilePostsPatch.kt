@@ -9,6 +9,8 @@ import io.github.nexalloy.patch
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
 
 private const val SPONSORED_TEST_KEY = "sponsored_timeline_stories_test_key"
 private const val ORGANIC_TEST_KEY = "timeline_stories_test_key"
@@ -35,40 +37,41 @@ val HideSponsoredProfilePosts = patch(
     name = "Hide sponsored profile posts",
     description = "Removes the ads between the posts on someone's profile or a Page.",
 ) {
-    var unitField: Field? = null
-    var sponsoredDataAccessor: Method? = null
-    var initialized = false
+    val storyClass by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        runCatching { classLoader.loadClass(GRAPHQL_STORY_CLASS) }.getOrNull()
+    }
+    val storyInterfaces by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val sc = storyClass ?: return@lazy emptySet<Class<*>>()
+        val ifaces = mutableSetOf<Class<*>>()
+        var curr: Class<*>? = sc
+        while (curr != null) {
+            ifaces.addAll(curr.interfaces)
+            curr = curr.superclass
+        }
+        ifaces.toSet()
+    }
+    val sponsoredDataAccessor: Method? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        storyClass?.declaredMethods?.firstOrNull { m ->
+            m.parameterTypes.isEmpty() && (m.returnType.name.endsWith("SponsoredData") || m.returnType.simpleName == "GraphQLSponsoredData")
+        }?.apply { isAccessible = true }
+    }
+    val unitFieldCache = ConcurrentHashMap<Class<*>, Optional<Field>>()
 
     runCatching {
         ::timelineStoryRenderMethod.hookMethod(object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_PROFILE_POSTS, true)) return
+                if (!FacebookSettings.isEnabled(FacebookSettings.KEY_HIDE_SPONSORED_PROFILE_POSTS)) return
 
                 val componentInstance = param.thisObject ?: return
+                val ifaces = storyInterfaces
+                if (ifaces.isEmpty()) return
 
-                if (!initialized) {
-                    initialized = true
-                    val clazz = componentInstance.javaClass
-                    val storyClass = runCatching { classLoader.loadClass(GRAPHQL_STORY_CLASS) }.getOrNull()
-                    if (storyClass != null) {
-                        val storyInterfaces = mutableSetOf<Class<*>>()
-                        var curr: Class<*>? = storyClass
-                        while (curr != null) {
-                            storyInterfaces.addAll(curr.interfaces)
-                            curr = curr.superclass
-                        }
-
-                        unitField = clazz.declaredFields.firstOrNull { f ->
-                            storyInterfaces.any { iface -> iface.isAssignableFrom(f.type) }
-                        }?.apply { isAccessible = true }
-
-                        sponsoredDataAccessor = storyClass.declaredMethods.firstOrNull { m ->
-                            m.parameterTypes.isEmpty() && (m.returnType.name.endsWith("SponsoredData") || m.returnType.simpleName == "GraphQLSponsoredData")
-                        }?.apply { isAccessible = true }
-                    }
-                }
-
-                val field = unitField ?: return
+                val field = unitFieldCache.computeIfAbsent(componentInstance.javaClass) { clazz ->
+                    val found = clazz.declaredFields.firstOrNull { f ->
+                        ifaces.any { iface -> iface.isAssignableFrom(f.type) }
+                    }?.apply { isAccessible = true }
+                    Optional.ofNullable(found)
+                }.orElse(null) ?: return
                 val unit = field.get(componentInstance) ?: return
 
                 if (GRAPHQL_STORY_CLASS == unit.javaClass.name || unit.javaClass.superclass?.name == GRAPHQL_STORY_CLASS) {
