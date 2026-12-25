@@ -28,9 +28,11 @@ import app.morphe.extension.shared.patches.RenderNextElementsPatch.TextPaintUnit
 import app.morphe.extension.shared.patches.components.ContextInterface
 import io.github.nexalloy.PatchExecutor
 import io.github.nexalloy.morphe.shared.misc.litho.hosts.lithoHostsPatch
+import io.github.nexalloy.morphe.shared.misc.proto.ParsedMessageEncodeFingerprint
 import io.github.nexalloy.morphe.youtube.misc.playservice.VersionCheck
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_20_51_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_13_or_greater
+import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_17_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_23_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_28_or_greater
 import io.github.nexalloy.morphe.youtube.misc.playservice.is_21_32_or_greater
@@ -51,6 +53,7 @@ internal val renderNextHookPatch = patch(
     registerPaintUnits()
     registerTextUnits()
     registerImageUnits()
+    RenderNextElementsPatch.animationPaintUnitClass = AnimationPaintUnitLoadFingerprint.declaredClass
     registerNodeViews()
 }
 
@@ -187,8 +190,19 @@ private fun PatchExecutor.registerNodeViews() {
     // The native processor knows the element from 21.13. Remember it for root views and styled texts.
     if (!is_21_13_or_greater) return
     val relayout = NodeTreeProcessorRelayoutNodeFingerprint.method
+    val runtime = ::processorRuntime.field
+    val handle = ::processorHandle.field
+    val scheduleAnimation = ScheduleAnimationFingerprint.method
     RenderNextElementsPatch.NODE_TREE_PROCESSOR.register(relayout.declaringClass) { processor ->
-        RenderNextElementsPatch.NodeTreeProcessorInterface { nodeId -> relayout.invoke(processor, nodeId, null) }
+        object : RenderNextElementsPatch.NodeTreeProcessorInterface {
+            override fun patch_relayoutNode(nodeId: Int) {
+                relayout.invoke(processor, nodeId, null)
+            }
+
+            override fun patch_resumeAnimation() {
+                scheduleAnimation.invoke(runtime.get(processor), handle.getLong(processor))
+            }
+        }
     }
     val setters = ::setMeasuredElements.dexMethodList.toMutableList()
     // 21.28+ also passes the element without a width. 21.17–21.26 have two measured setters.
@@ -202,9 +216,44 @@ private fun PatchExecutor.registerNodeViews() {
             }
         }
     }
+    if (is_21_17_or_greater) {
+        val encode = ParsedMessageEncodeFingerprint.method
+        for (setter in ::setParsedElements.dexMethodList) {
+            setter.hookMethod {
+                before {
+                    val element = it.args[0]
+                    if (encode.declaringClass.isInstance(element)) {
+                        val message = RenderNextElementsPatch.ParsedMessageInterface { encode.invoke(element) as ByteArray }
+                        RenderNextElementsPatch.setProcessorParsedElement(it.thisObject, message)
+                    }
+                }
+            }
+        }
+    }
+
+    // An element can be measured too high after one of its texts is measured again.
+    val setMeasuredDimension = View::class.java.getDeclaredMethod(
+        "setMeasuredDimension", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType
+    ).apply { isAccessible = true }
+    RenderNextElementsPatch.ROOT_VIEW.register(RootViewOnMeasureFingerprint.declaredClass) { view ->
+        RenderNextElementsPatch.RootViewInterface { width, height -> setMeasuredDimension.invoke(view, width, height) }
+    }
+    RootViewOnMeasureFingerprint.hookMethod {
+        after { if (!it.hasThrowable()) RenderNextElementsPatch.onRootViewMeasured(it.thisObject as View) }
+    }
+
     NodeTreeProcessorAttachFingerprint.hookMethod {
         before { RenderNextElementsPatch.setProcessorRootView(it.thisObject, it.args[0] as View) }
     }
+    // The animation of the size of an element can stop if the element is detached from its root view meanwhile.
+    // NexAlloy: the outer method can return without attaching. Resume only after the native attach succeeds.
+    NodeTreeProcessorAttachFingerprint.hookMethod(scopedHook(::attachNodeTreeProcessor.method) {
+        after {
+            if (innerDepth == 0 && !it.hasThrowable()) {
+                RenderNextElementsPatch.onProcessorAttached(outerParam.thisObject)
+            }
+        }
+    })
     ::nodeTreeProcessorNativeCalls.dexMethodList.forEach { method ->
         method.hookMethod {
             before { RenderNextElementsPatch.setRunningProcessor(it.thisObject) }

@@ -27,6 +27,7 @@ import io.github.nexalloy.morphe.methodCall
 import io.github.nexalloy.morphe.opcode
 import io.github.nexalloy.morphe.parameters
 import io.github.nexalloy.morphe.shared.misc.proto.RenderNextEnablementCheckFingerprint
+import io.github.nexalloy.morphe.string
 import java.lang.reflect.Modifier
 import org.luckypray.dexkit.result.MethodData
 
@@ -343,6 +344,9 @@ private object NodeViewOnLayoutFingerprint : Fingerprint(
     parameters = listOf("Z", "I", "I", "I", "I")
 )
 
+private const val ELEMENTS_RUNTIME_CLASS =
+    "Lcom/google/android/libraries/multiplatform/elements/runtime/ElementsRuntimeImpl;"
+
 internal const val NODE_TREE_PROCESSOR_CLASS =
     "Lcom/google/android/libraries/multiplatform/elements/runtime/NodeTreeProcessorImpl;"
 
@@ -377,6 +381,29 @@ private object NodeTreeProcessorSetMeasuredElementFingerprint : Fingerprint(
 )
 
 /**
+ * Passes an element that is already parsed to the native code of a RenderNext node tree processor,
+ * such as the items of a horizontal shelf. Matches the methods with and without the size of the list.
+ */
+private object NodeTreeProcessorSetParsedElementFingerprint : Fingerprint(
+    definingClass = NODE_TREE_PROCESSOR_CLASS,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+) {
+    // Parsed elements are passed to native code as message and arena pointers.
+    override fun matchesMethod(method: MethodData) = method.instructions.any {
+        val reference = it.methodRef ?: return@any false
+        reference.name.startsWith("jniSetElement") &&
+                reference.declaredClass?.descriptor == NODE_TREE_PROCESSOR_CLASS &&
+                reference.parameters.take(4) == listOf("J", "J", "J", "J")
+    }
+}
+
+@get:RequireAppVersion(minVersion = "21.17.000")
+internal val setParsedElements = findMethodListDirect {
+    NodeTreeProcessorSetParsedElementFingerprint.matchAll().map { it.method }
+}
+
+/**
  * Attaches a RenderNext node tree processor to the root view that draws its element.
  */
 @RequireAppVersion(minVersion = "21.13.000")
@@ -386,11 +413,56 @@ internal object NodeTreeProcessorAttachFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf("L"),
     filters = listOf(
+        // Runtime of the processor, and the native handle of the processor.
+        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this", type = ELEMENTS_RUNTIME_CLASS),
+        fieldAccess(opcode = Opcode.IGET_WIDE, definingClass = "this", type = "J"),
         methodCall(
-            definingClass = "Lcom/google/android/libraries/multiplatform/elements/runtime/ElementsRuntimeImpl;",
+            definingClass = ELEMENTS_RUNTIME_CLASS,
             name = "jniAttachNodeTreeProcessor"
         )
     )
+)
+
+@get:RequireAppVersion(minVersion = "21.13.000")
+internal val processorRuntime = findFieldDirect {
+    NodeTreeProcessorAttachFingerprint.instructionMatches[0].instruction.fieldRef!!
+}
+
+@get:RequireAppVersion(minVersion = "21.13.000")
+internal val processorHandle = findFieldDirect {
+    NodeTreeProcessorAttachFingerprint.instructionMatches[1].instruction.fieldRef!!
+}
+
+@get:RequireAppVersion(minVersion = "21.13.000")
+internal val attachNodeTreeProcessor = findMethodDirect {
+    NodeTreeProcessorAttachFingerprint.instructionMatches.last().instruction.methodRef!!
+}
+
+@RequireAppVersion(minVersion = "21.13.000")
+internal object ScheduleAnimationFingerprint : Fingerprint(
+    definingClass = ELEMENTS_RUNTIME_CLASS,
+    name = "scheduleAnimation",
+    returnType = "V",
+    parameters = listOf("J")
+)
+
+/**
+ * Applies the layout of an element to its RenderNext root view, which is measured again if its size changed.
+ */
+@RequireAppVersion(minVersion = "21.13.000")
+internal object RootViewApplyLayoutFingerprint : Fingerprint(
+    superclass = "Landroid/view/ViewGroup;",
+    filters = listOf(
+        string("ElementsView.requestLayout")
+    )
+)
+
+@RequireAppVersion(minVersion = "21.13.000")
+internal object RootViewOnMeasureFingerprint : Fingerprint(
+    classFingerprint = RootViewApplyLayoutFingerprint,
+    name = "onMeasure",
+    returnType = "V",
+    parameters = listOf("I", "I")
 )
 
 /**
@@ -667,7 +739,8 @@ internal object RenderNextUiPresenterFingerprint : Fingerprint(
 
 /**
  * The presenter that draws a RenderNext element in a view of its own.
- * Matches the check that the presentation gives it the services of RenderNext.
+ * Matches the read of the services of RenderNext from their supplier, and the check that the
+ * presentation gives them.
  */
 @RequireAppVersion(minVersion = "21.50.000")
 internal object RenderNextElementsViewPresenterFingerprint : Fingerprint(
@@ -685,6 +758,42 @@ internal object RenderNextElementsViewPresenterFingerprint : Fingerprint(
         opcode(Opcode.IF_NEZ, location = MatchAfterWithin(3))
     )
 )
+
+/**
+ * Gives the services of RenderNext to the presentation of the elements of a list.
+ * Matches the read of the supplier of the services.
+ */
+@RequireAppVersion(minVersion = "21.50.000")
+internal object ElementsServicesDecoratorFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf("L", "L", "I"),
+    filters = listOf(
+        string("RenderNextPresenter.ELEMENTS_SERVICES_KEY"),
+        fieldAccess(definingClass = "this", opcode = Opcode.IGET_OBJECT),
+        string("RenderNextPresenter.LOCAL_ELEMENTS_SERVICES_KEY")
+    )
+)
+
+/**
+ * Matches the write of the supplier of the services.
+ */
+@RequireAppVersion(minVersion = "21.50.000")
+internal object ElementsServicesDecoratorConstructorFingerprint : Fingerprint(
+    classFingerprint = ElementsServicesDecoratorFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
+    returnType = "V",
+    filters = listOf(
+        fieldAccess(
+            reference = { ElementsServicesDecoratorFingerprint.instructionMatches[1].instruction.fieldRef!! },
+            opcode = Opcode.IPUT_OBJECT
+        )
+    )
+)
+
+@get:RequireAppVersion(minVersion = "21.50.000")
+internal val elementsServicesSupplier = findFieldDirect {
+    ElementsServicesDecoratorConstructorFingerprint.instructionMatches.first().instruction.fieldRef!!
+}
 
 /**
  * Builds the configuration of RenderNext from the feature flags of the app.
@@ -863,3 +972,11 @@ internal val renderNextUiWidthCheck = findMethodDirect {
 internal val renderNextUiConstructor = findMethodDirect {
     RenderNextUiPresenterFingerprint.instructionMatches.last().instruction.methodRef!!
 }
+
+/**
+ * Loads the animation of a RenderNext animation paint unit, such as the like button of a liked Short.
+ */
+internal object AnimationPaintUnitLoadFingerprint : Fingerprint(
+    interfaces = listOf("Landroid/graphics/drawable/Drawable\$Callback;"),
+    strings = listOf("No AnimatedVectorTypeSource provided for AnimatedVectorType.")
+)

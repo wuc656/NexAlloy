@@ -20,6 +20,7 @@ import io.github.nexalloy.morphe.opcodeEnum
 import io.github.nexalloy.morphe.string
 import io.github.nexalloy.morphe.youtube.layout.hide.shorts.ShortsPlayerViewCreatedFingerprint
 import io.github.nexalloy.morphe.youtube.misc.navigation.NavigationEnumFingerprint
+import io.github.nexalloy.morphe.youtube.misc.navigation.SearchFragmentOnCreateViewFingerprint
 import io.github.nexalloy.morphe.youtube.misc.toolbar.ToolBarButtonFingerprint
 import java.lang.reflect.Modifier
 
@@ -243,7 +244,7 @@ internal object ListScrolledFingerprint : Fingerprint(
  * Scroll listener of the AI search results, which hides the navigation bar through the bottom bar controller,
  * and through the newer controller if the feature flag is on, whatever the page sets.
  */
-@RequireAppVersion(minVersion = "21.42.000")
+@RequireAppVersion(minVersion = "21.33.000")
 internal object SearchResultsAutoHideNavigationBarFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
@@ -263,9 +264,7 @@ internal object SearchResultsAutoHideNavigationBarFingerprint : Fingerprint(
         literal(45649805L),
         methodCall(returnType = "Z", location = MatchAfterImmediately()),
         opcode(Opcode.MOVE_RESULT, location = MatchAfterImmediately()),
-        methodCall(opcode = Opcode.INVOKE_VIRTUAL, parameters = listOf("Z", "Z"), returnType = "V"),
-        // Header that follows the scroll.
-        fieldAccess(opcode = Opcode.SGET_OBJECT, type = "Landroid/util/Property;")
+        methodCall(opcode = Opcode.INVOKE_VIRTUAL, parameters = listOf("Z", "Z"), returnType = "V")
     )
 )
 
@@ -460,14 +459,17 @@ internal object PivotBarIconTypeLookupFingerprint : Fingerprint(
     parameters = { listOf("I") }
 )
 
-internal val toolbarButtonConstructor = findMethodDirect {
+internal val toolbarButtonRendererField = findFieldDirect {
     val toolbar = ToolBarButtonFingerprint.match()
-    val instructions = toolbar.method.instructions
-    val actionIndex = instructions.indexOfFirst { it.methodRef?.name == "setShowAsAction" }
-    val rendererType = instructions.drop(actionIndex).first {
+    val actionIndex = toolbar.instructionMatches[1].index
+    toolbar.method.instructions.drop(actionIndex).first {
         it.opcodeEnum == Opcode.IGET_OBJECT
-    }.fieldRef!!.type
-    toolbar.method.declaredClass!!.methods.single { method ->
+    }.fieldRef!!
+}
+
+internal val toolbarButtonConstructor = findMethodDirect {
+    val rendererType = toolbarButtonRendererField().type
+    ToolBarButtonFingerprint().declaredClass!!.methods.single { method ->
         method.name == "<init>" && method.paramTypes.withIndex().any { (index, type) ->
             type == rendererType && method.paramTypes.getOrNull(index + 1)?.descriptor == "Ljava/util/List;"
         }
@@ -478,7 +480,7 @@ internal val toolbarButtonConstructor = findMethodDirect {
 internal val feedScrollBehaviorMethod = findMethodDirect {
     AutoHideNavigationBarOnFeedScrollingFingerprint.instructionMatches[3].instruction.methodRef!!
 }
-@get:RequireAppVersion(minVersion = "21.42.000")
+@get:RequireAppVersion(minVersion = "21.33.000")
 internal val searchScrollHideControllerMethods = findMethodListDirect {
     val reference = SearchResultsAutoHideNavigationBarFingerprint.instructionMatches[3].instruction.methodRef!!
     Fingerprint(
@@ -487,7 +489,7 @@ internal val searchScrollHideControllerMethods = findMethodListDirect {
     ).matchAll().map { it.method }.filterNot { Modifier.isAbstract(it.modifiers) }
         .also { check(it.isNotEmpty()) }
 }
-@get:RequireAppVersion(minVersion = "21.42.000")
+@get:RequireAppVersion(minVersion = "21.33.000")
 internal val searchScrollNewControllerMethod = findMethodDirect {
     SearchResultsAutoHideNavigationBarFingerprint.instructionMatches[7].instruction.methodRef!!
 }
@@ -509,3 +511,39 @@ internal val navigationBarBlurRecordedField = findFieldDirect {
         filters = listOf(fieldAccess(opcode = Opcode.IGET_BOOLEAN, reference = { recorded }), drawView)
     ).matchOrNull(draw)!!.instructionMatches.first().instruction.fieldRef!!
 }
+
+internal object TopBarRendererSecondaryFilterFingerprint : Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    filters = listOf(
+        methodCall(
+            opcode = Opcode.INVOKE_INTERFACE,
+            smali = "Ljava/util/List;->iterator()Ljava/util/Iterator;"
+        ),
+        literal(120823052L),
+    )
+)
+
+internal val toolbarButtonsField = findFieldDirect {
+    val match = TopBarRendererSecondaryFilterFingerprint.match()
+    val iterator = match.instructionMatches.first().instruction
+    match.method.registerFlow.sourceAt(iterator, iterator.register(0))!!.fieldRef!!
+}
+
+/**
+ * Reads the last query, which the search page shows in its text field, from the arguments of the page.
+ */
+internal object SearchFragmentOnCreateFingerprint : Fingerprint(
+    classFingerprint = SearchFragmentOnCreateViewFingerprint,
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("Landroid/os/Bundle;"),
+    filters = listOf(
+        string("query"),
+        methodCall(
+            smali = "Landroid/os/Bundle;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+            location = MatchAfterWithin(3)
+        ),
+        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately())
+    )
+)

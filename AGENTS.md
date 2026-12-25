@@ -120,3 +120,5 @@ git submodule update --init --recursive
 - **ADB Daemon Session Rule**: In sandboxed shells where background daemons terminate per command, chain `adb connect <ip:port>` and `adb` operations (`install`, `pull`, `logcat`) inside the **same** shell invocation.
 
 Never stage or commit new test files or test cases. Delete temporary tests after verification.
+
+Do not fix upstream bugs.
