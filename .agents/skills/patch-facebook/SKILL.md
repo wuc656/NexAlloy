@@ -13,7 +13,7 @@ Develop, debug, and verify NexAlloy's Facebook runtime hooks and DexKit finders.
 - **Local code**: `app/src/main/java/io/github/nexalloy/morphe/facebook/` (`FacebookHook.kt`, `ads/`, `feed/`, `stories/`, `reels/`, `media/`, `misc/`, `navigation/`, `notifications/`, `settings/`).
 - **Upstream references**: [SysAdminDoc/Hushfacebook](https://github.com/SysAdminDoc/Hushfacebook) and [andrewliang25/morphe-patches](https://github.com/andrewliang25/morphe-patches).
 - **Permanent constraint**: `Hide post prompts` was intentionally and permanently removed — **never restore it**.
-- **In-app settings**: Long-press the Facebook header logo to open `FacebookSettingsDialog`. Every toggleable Facebook hook must check `FacebookSettings.isEnabled(KEY_*, default)` at runtime inside the hook callback.
+- **In-app settings**: Long-press the Facebook header logo (`WordmarkNavigationBar#createWordmarkView` / `NavigationBar` constructors) to open `FacebookSettingsDialog`. All defaults live in `FacebookSettings.DEFAULT_VALUES` (ads/tracking `true`, non-ad `false`). Every toggleable Facebook hook must check `FacebookSettings.isEnabled(KEY_*)` at runtime inside the hook callback.
 
 ## Redex Bytecode & Multi-DEX Architecture
 
@@ -21,7 +21,7 @@ Develop, debug, and verify NexAlloy's Facebook runtime hooks and DexKit finders.
 - What survives Redex: framework/Guava/GraphQL model types (`com.facebook.auth.usersession.FbUserSession`, `com.facebook.graphql.model.GraphQLStory`, `com.google.common.collect.ImmutableList`, `ImmutableSet`, `ListenableFuture`, `SettableFuture`), log tags (`"FBShortsSponsoredPool."`, `"VideoHomeDataControllerSfdAdsUtil"`, `"Kicking off banner ads fetch"`), and GraphQL operation names (`"ProfileReelsAsyncAdsQuery"`).
 - **Fast DEX triage**: Scan `zipfile.ZipFile(apk)` in Python for `.dex` entries containing raw UTF-8 anchor bytes before running `dexdump -d` or `dexsql` on only the matching 1–2 `.dex` files. Never dump all 30+ DEX files blindly.
 
-## Key Hook Invariants & Version Breakpoints (Verified through 590.1)
+## Key Hook Invariants & Version Breakpoints (Verified through 591.1)
 
 - **Feed Ads** (`ads/Fingerprints.kt`, `ads/HideSponsoredPostsPatch.kt`):
   - `AddNewEdgeToCollectionFingerprint` drops `SPONSORED` / `PROMOTION` categories.
@@ -40,6 +40,7 @@ Develop, debug, and verify NexAlloy's Facebook runtime hooks and DexKit finders.
   - Stories: `<=585` vs `586+` `DirectSeenMutation` split; `storyAutoAdvanceMethod` supports both 1-arg `(StoryCard)V` (`591+`) and 2-arg (`<=590`).
   - Reels watch history: `WatchedPositionMutationFingerprint` anchors `"SfdVideoPositionWatchedMutation"` + `"video_id"` (`"position_ms"` pooled in `591.1+`).
   - Reels PiP: `fbReelsPipCheckMethod` + `fbReelsPipSurfaceGateMethods` (`ai_styles_drafts` + `ai_styles_receiver` / `shouldEnablePipForCurrentSurface`).
+  - Feed & Media: `KeepPostDatesPatch` (`fbSubtitleCyclingRenderMethod`, `fbSubtitleCyclingTraceMethods` concrete impls + `scopedHook`); `DefaultPlaybackQualityPatch` (`fbHeroSetCustomQualityMethod`, `fbDashEvaluatorClass` + `PlaybackQuality.pick()`).
 
 ## Fingerprint Verification & Runtime Debug Workflow
 

@@ -31,16 +31,17 @@ Develop, debug, and verify NexAlloy's LINE runtime hooks and DexKit finders.
   - `KeepLineUnsentMessages` (`lineUnsentGuardCheckMethod`): Must match both `isUnsentMessage` invoke / `IF_NEZ` (`26.20+` in `Lhe8/u;.invoke`) and legacy `IF_EQZ` + `GOTO` to prevent `chat_history` overwrite.
   - `KeepLineChatsUnread`: Suppresses open-on-view read-receipt sends.
 - **VoIP Call Recording** (`call/CallRecordingPatches.kt`):
-  - Never hardcode enum class names — resolve the `UNMETERED` / `CONNECTED` network enum dynamically under `com.linecorp.voip2.*` (moved to `com.linecorp.voip2.feature.premiumcall.impl.export.upload.b$a` in 26.20).
+  - Resolve `lineCallRecordingGateMethods` via DexKit (supports `26.20+` sealed states `Lab(isSupported=` / `Official(isSupported=` / `planLambda` and `<=26.19` fallback), and resolve the `UNMETERED` / `CONNECTED` network enum dynamically under `com.linecorp.voip2.*` (moved to `com.linecorp.voip2.feature.premiumcall.impl.export.upload.b$a` in 26.20).
   - `SaveLineCallRecordingsToDevice` forces storage target to `DEVICE_STORAGE`.
-- **External Browser** (`misc/HideUiClutterPatches.kt`):
+- **Navigation & UI Clutter** (`navigation/NavigationPatches.kt`, `misc/HideUiClutterPatches.kt`):
+  - `lineVoomNotHandledField` (`SGET_OBJECT` before `RETURN_OBJECT`) and `lineVoomActivityClass` (throws `FingerprintNotApplicableException` if absent in 26.20+); `lineHeaderButtonShowDotMethod`, `lineSettingTextNewBadgeMethod`, `lineSettingSwitchNewMarkMethod`.
   - Never hardcode `name = "a"` on `lineOpenUriIntentBuilderMethod` (renamed to `b` in 26.20) and resolve the `OpenUriActivity$a` parameter index dynamically from `method.parameterTypes`.
 - **Notifications** (`notification/LineNotificationPatches.kt`):
   - Hooks `NotificationManager.notify(String, int, Notification)` for `NOTIFICATION_TAG_MESSAGE` + `line.chat.id` (excluding `line.square.notification`).
-  - `ExpandLineChatNotifications` opens `context.getDatabasePath("naver_line")` with `SQLiteDatabase.OPEN_READONLY`, querying `chat_history` (note LINE's schema column spelling `attachement_type`) and `contacts`.
+  - `ExpandLineChatNotifications` opens `context.getDatabasePath("naver_line")` with `SQLiteDatabase.OPEN_READONLY`, using a single `LEFT JOIN contacts` query on `chat_history` (note LINE's schema column spelling `attachement_type`).
 
 ## Verification & Device Debugging
 
 1. Pull `base.apk` into `app/binaries/.fork/`: `python scripts/fork_smoke_test.py pull-apks --connect <ip:port> --apps line`
 2. Run `./gradlew :app:testForkFingerprints --console=plain` and verify `app/build/reports/fingerprints/testForkFingerprints.json`.
-3. Runtime debug: `python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps line` and inspect `adb logcat -d | Select-String "LINE "`.
+3. Runtime debug: `line` is excluded from default `smoke` runs (when in Magisk/Zygisk DenyList); pass `--apps line` explicitly (`python scripts/fork_smoke_test.py smoke --connect <ip:port> --apps line`) and inspect `adb logcat -d | Select-String "LINE "`.

@@ -14,15 +14,16 @@
   - Feed: Intercept `FeedUnitCollectionManager.addNewEdgeToCollection` to drop `SPONSORED` / `PROMOTION` categories; hook `EdgeSwapRun` (`Runnable.run` and 590+ `Function0.invoke`) to skip ad swaps; suppress Meta AI questions and AI related posts (`InlineRelatedPostsPlugin`); block automatic feed refresh (`onUserLeftApp`, `maybeRefreshForWarmStart`, `refreshForRevisit`).
   - Stories, Reels, Marketplace, Games & Watch History: Filter ad story buckets (including FB 588+ `List` helper callers) and suggested story buckets (`is_story_bucket_suggested` / `story_bucket_type`), stop `DirectSeenMutation` story seen reports (<=585 & 586+), block `INTERESTED_OR_NOT_INTERESTED_BUMPER` reel prompts, hold Reels/feed Reels ad pools (`FbShortsSponsoredPool` direct & inherited vend methods) & `ProfileReelsAsyncAdsQuery` sends, filter server-embedded Reels section/collection ads & block Reels ad-break futures (<=589 helper & 590+ executor submit/task futures), enable Reels PiP surface checks (`shouldEnablePipForCurrentSurface` & 590+ surface gates), hide affiliate product cards across comments/feed/Reels, block `SfdVideoPositionWatchedMutation` / view-time logging, rewrite `shouldSkipAdRequest` / hold ads-only Marketplace queries via `ReadableMap` proxy, and reject `QuicksilverAndroid` Instant Games ad requests.
   - Telemetry & Prefetch: Block background ad prefetch workers, promotional notifications (respecting `KEY_BLOCK_PROMO_NOTIFS`), and Audience Network SDK initialization.
-  - UI & Sharing: Long-press Facebook logo to open `FacebookSettingsDialog`; hook concrete `FbSharedPreferences` getters for bottom tab bar override; strip tracking parameters (`fbclid`), bypass `/share/` wrapped-URL cache in `LinkSharingController`, and optionally open outbound links in the system browser (`OpenLinksInExternalBrowser`).
-  - Note: `Hide post prompts` was intentionally and permanently removed. Do not restore.
+  - UI & Sharing: Long-press Facebook logo (`WordmarkNavigationBar#createWordmarkView` / `NavigationBar` constructors) to open `FacebookSettingsDialog` (single-source `FacebookSettings.DEFAULT_VALUES`: ads/tracking `true`, non-ad `false`); hook concrete `FbSharedPreferences` getters for bottom tab bar override; strip tracking parameters (`fbclid`), bypass `/share/` wrapped-URL cache in `LinkSharingController`, and optionally open outbound links in the system browser (`OpenLinksInExternalBrowser`).
+  - Feed & Media: `KeepPostDates` (`fbSubtitleCyclingRenderMethod` + `scopedHook`), `DefaultPlaybackQuality` (`PlaybackQuality.pick()` via `fbHeroSetCustomQualityMethod` / `fbDashEvaluatorClass`).
+  - Note: `Hide post prompts` and `HoldReelFor2x` were intentionally removed. Do not restore.
 - **LINE** ([andrewliang25/morphe-patches](https://github.com/andrewliang25/morphe-patches) & [gomjirak0803/line-notification-patches](https://github.com/gomjirak0803/line-notification-patches))
   - Ads & Analytics: Collapse `LadAdView` / `LyadAdView` / Smart Channel banner containers, return `null` on `getBanners` / `getPrefetchableBanners`, and neutralize `TrackingManagerTask` UTS analytics initialization.
   - Navigation, Home, Premium & UI: Filter main bottom tabs (`HideLineVoomTab`, `HideLineTodayTab`, `HideLineShoppingTab`, `HideLineWalletTab`), filter Home feed (`HomeFeed*`) and promo/ad modules (`HomePageData`), disable LINE Premium market/backup/CMS gates (`DisableLinePremium`), suppress AI/header/menu clutter (`HideLineAgentIButtons`, `HideLineAiFriendsButton`, `HideLineAiImageEdit`, `HideLineCommunityButton`, `HideLineAttachMenuExtraTools`, `HideLineNewItemBadges`), and support external browser routing (`OpenLineLinksInExternalBrowser`).
   - Chat, Calls & Notifications: Bypass `chat_history` unsend overwrites (`KeepLineUnsentMessages`), suppress open-on-view read receipts (`KeepLineChatsUnread`), unlock call recording & remove recording limits (`UnlockLineCallRecording`), save call recordings to `DEVICE_STORAGE` (`SaveLineCallRecordingsToDevice`), strip notification smart replies (`HideLineNotificationSuggestedReplies`), and expand chat notifications from local `naver_line` DB (`ExpandLineChatNotifications`).
 - **Threads** ([SysAdminDoc/HushThreads](https://github.com/SysAdminDoc/HushThreads))
   - Hook `adInjectorFingerprint` to return `false`.
-  - Purge injected sponsored threads (`Media.isAd` via `InjectedAdCheckFingerprint` and `AD_UNIT_TYPES` enum filter) across `BarcelonaFeedCache` page merges, For You suspend list/single-item writes, and standalone `ForYouFeedLocalDataSource` ad inserts; suppress permalink ads in opened post replies.
+  - Purge injected sponsored threads (`Media.isAd` via `InjectedAdCheckFingerprint` and `AD_UNIT_TYPES` enum filter) across `BarcelonaFeedCache` page merges, For You suspend list/single-item writes, and standalone `ForYouFeedLocalDataSource` ad inserts (supporting both `<=459` `Integer` and `460+` `FEED_CACHE_EMPTY` enum); suppress permalink ads in opened post replies.
 - **Instagram** ([SysAdminDoc/HushGram](https://github.com/SysAdminDoc/HushGram))
   - Hook `adInjectorFingerprint` to return `false`, filter server-embedded `"injected"` sponsored posts (excluding String tracking-token getter on 454+) & ad pivots (`INTENT_AWARE_AD_PIVOT`, `STAND_ALONE_MULTI_AD_PIVOT`) in `feedItemParserFingerprint`, suppress `enable_comment_ads` comment-sheet ad flags, and clear `ad_card_type` / `organic_card_type` comment-sheet cards.
 - **Telegram** ([SysAdminDoc/HushTelegram](https://github.com/SysAdminDoc/HushTelegram))
@@ -41,7 +42,7 @@
   - `PatchExecutor.kt`: Core patch loader, lifecycle dispatcher, and DexKit bridge manager.
   - `AppPatchInfo.kt`: Package name to patch mapping.
   - `morphe/`: Ported patches grouped by target app (`youtube`, `music`, `reddit`, `newx`, `facebook`, `line`, `instagram`, `threads`, `telegram`, `twitch`, `messenger`, `shared`).
-- `morphe-patches` & `morphe-patches-library`: Git submodules integrating Morphe upstream assets and stubs.
+- `morphe-patches`, `morphe-patches-library`, `piko`, & `piko-patches-library`: Git submodules integrating Morphe and Piko upstream assets, patches, and stubs.
 - `.agents/skills/`: Project skills for upstream syncs (`merge-upstream-patches`, `write-runtime-patches`, `test-fingerprints`, `download-apks`) and fork-custom app development/debugging (`patch-facebook`, `patch-line`, `patch-instagram`, `patch-threads`, `patch-telegram`, `patch-twitch`, `patch-messenger`).
 - `.github/workflows/`:
   - `release.yml`: Release CI triggered on pushing tags matching `*.*.*` or manual `workflow_dispatch` (publishes non-prerelease GitHub releases for `UpdateChecker` `/releases/latest`).
@@ -64,10 +65,12 @@ python scripts/fork_smoke_test.py pull-apks --connect <ip:port>
 
 # Run FingerprintsKtTest for all 7 fork apps (without modifying app/src/test/)
 ./gradlew :app:testForkFingerprints
-# Or pass Gradle properties directly:
-./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.FingerprintsKtTest -PincludeForkApps=true -PfingerprintsDir=binaries/.fork
+# Summarize fork fingerprint report
+python .agents/skills/merge-upstream-patches/scripts/summarize_fingerprints.py app/build/reports/fingerprints/testForkFingerprints.json --details
+# Run SettingsSchemaTest
+./gradlew :app:testDebugUnitTest --tests io.github.nexalloy.SettingsSchemaTest
 
-# Run device runtime smoke test (force-stop -> launch -> scan logcat; excludes line by default unless --apps line)
+# Run device runtime smoke test (force-stop -> launch -> scan logcat; excludes line by default unless --apps line; allowlists 3 expected legacy fallback fingerprints)
 python scripts/fork_smoke_test.py smoke --connect <ip:port>
 
 # Update submodules to pinned commits

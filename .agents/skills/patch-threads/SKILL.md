@@ -13,7 +13,7 @@ Develop, debug, and verify NexAlloy's Threads ad-blocking hooks and DexKit finde
 - **Local code**: `app/src/main/java/io/github/nexalloy/morphe/threads/ads/` (`Fingerprints.kt`, `HideAdsPatch.kt`).
 - **Upstream reference**: [SysAdminDoc/HushThreads](https://github.com/SysAdminDoc/HushThreads).
 
-## Bytecode Architecture & Version Breakpoints (Verified through 459.0)
+## Bytecode Architecture & Version Breakpoints (Verified through 460.0)
 
 - **Post Model (`postModelClass`)**: `com.instagram.feed.media.Media` on `<=457`, Redex-obfuscated on `458+`. Matched via `getTypeName() -> "XDTMediaDict"` and constructor taking `(NodeViewScope, TreeJNI, UserSession, ...)`.
 - **`Media.isAd` (`mediaIsAdMethod`)**: 0-arg `boolean` method on `postModelClass` invoking `InjectedAdCheckFingerprint` (static `(L)Z` matching `0x8669a9b0` and `"injected".hashCode()`). Also check `AD_UNIT_TYPES` enum (`AD`, `AD4AD`, `INTENT_AWARE_AD_PIVOT`, `STAND_ALONE_MULTI_AD_PIVOT`, `ADS_FEEDBACK_INTERFACE*`) on wrapper feed items (identifiable by containing both `"AD"` and `"THREAD"` constants).
@@ -22,7 +22,7 @@ Develop, debug, and verify NexAlloy's Threads ad-blocking hooks and DexKit finde
   2. `feedPageMergeMethod` (`BarcelonaFeedCache.addAndSaveItemsFromFeedFetchSuccess`) -> filter `List` arg.
   3. `forYouListWriteMethods`: suspend `List` writes in `BarcelonaFeedCache` taking `Continuation` -> filter `List` arg.
   4. `forYouItemWriteMethods`: single-item suspend writes in `BarcelonaFeedCache` returning `forYouDoneUnitField` bare singleton when `isAdItem(item)` is true.
-  5. `forYouAdInsertMethod`: handles `<=455` inline caller, `456–458` `BarcelonaFeedCacheHandler` override, and `459+` forwarded `BarcelonaFeedCache` `(Item, int) -> Integer` insert returning `forYouAdInsertNoPageField` boxed `Integer`.
+  5. `forYouAdInsertMethod`: handles `<=455` inline caller, `456–458` `BarcelonaFeedCacheHandler` override, and `459+` forwarded `BarcelonaFeedCache` `(Item, int)` insert returning `forYouAdInsertNoPageField` (boxed `Integer` on `<=459`, `FEED_CACHE_EMPTY` enum constant on `460+`).
   6. `PermalinkAdFetchFingerprint` (`"text_feed/threads_permalink_ads/"`) -> zero `permalinkAdResultConstructor` `(List, int)` args (`emptyList()`, `0`).
 
 ## Verification & Runtime Debugging
