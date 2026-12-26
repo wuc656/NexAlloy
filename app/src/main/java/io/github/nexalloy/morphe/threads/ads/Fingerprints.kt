@@ -33,6 +33,7 @@ internal const val PERMALINK_AD_FETCHER = "Lcom/instagram/barcelona/sponsored/pe
 internal const val PERMALINK_ADS_PATH = "text_feed/threads_permalink_ads/"
 internal const val FOR_YOU_LOCAL_SOURCE_CLASS = "com.instagram.barcelona.feed.data.cache.ForYouFeedLocalDataSource"
 internal const val FEED_CACHE_HANDLER_CLASS = "com.instagram.barcelona.feed.data.cache.BarcelonaFeedCacheHandler"
+private const val NO_PAGE_ANSWER = "FEED_CACHE_EMPTY"
 
 /**
  * Post model class (named com.instagram.feed.media.Media <=457, obfuscated by Redex in 458+).
@@ -169,6 +170,15 @@ private fun MethodData.hasNoPageCheck(): Boolean {
     }
 }
 
+private fun org.luckypray.dexkit.DexKitBridge.isAdInsertResultType(typeName: String): Boolean {
+    if (typeName == "java.lang.Integer") return true
+    val cls = findClass { matcher { className(typeName) } }.singleOrNull() ?: return false
+    return cls.superClass?.name == "java.lang.Enum" &&
+        cls.methods.any { m ->
+            m.name == "<clinit>" && m.instructions.any { it.string == NO_PAGE_ANSWER }
+        }
+}
+
 /**
  * For You standalone single-ad insert method taking an object holding the item and an int position.
  * Supports <=455 inline caller, 456-458 BarcelonaFeedCacheHandler override, and 459+ BarcelonaFeedCache insert.
@@ -178,15 +188,16 @@ val forYouAdInsertMethod = findMethodDirect {
     val handlerClass = findClass { matcher { className(FEED_CACHE_HANDLER_CLASS) } }.singleOrNull()
     if (sourceClass != null && handlerClass != null) {
         val declared = (listOf(sourceClass) + sourceClass.interfaces).flatMap { it.methods }.filter { m ->
-            m.returnTypeName == "java.lang.Integer" &&
+            isAdInsertResultType(m.returnTypeName) &&
                 m.paramTypeNames.size == 2 &&
                 m.paramTypeNames[1] == "int" &&
                 !m.paramTypeNames[0].startsWith("[")
         }.distinctBy { it.name + it.paramTypeNames.joinToString() }.firstOrNull()
         if (declared != null) {
+            val resultType = declared.returnTypeName
             val override = handlerClass.methods.firstOrNull { m ->
                 m.name == declared.name &&
-                    m.returnTypeName == "java.lang.Integer" &&
+                    m.returnTypeName == resultType &&
                     m.paramTypeNames == declared.paramTypeNames
             }
             if (override != null) {
@@ -195,7 +206,7 @@ val forYouAdInsertMethod = findMethodDirect {
                 }
                 val forwardedRef = override.invokes.firstOrNull { ref ->
                     ref.declaredClassName == FEED_CACHE_CLASS &&
-                        ref.returnTypeName == "java.lang.Integer" &&
+                        ref.returnTypeName == resultType &&
                         ref.paramTypeNames == declared.paramTypeNames
                 }
                 if (forwardedRef != null) {
@@ -203,7 +214,7 @@ val forYouAdInsertMethod = findMethodDirect {
                         matcher {
                             declaredClass(FEED_CACHE_CLASS)
                             name = forwardedRef.name
-                            returnType = "java.lang.Integer"
+                            returnType = resultType
                             paramTypes(*declared.paramTypeNames.toTypedArray())
                         }
                     }.singleOrNull()
@@ -232,10 +243,31 @@ val forYouAdInsertMethod = findMethodDirect {
 }
 
 /**
- * Static boxed Integer result code returned by forYouAdInsertMethod when no page is present.
+ * Static result code (boxed Integer <=459, FEED_CACHE_EMPTY enum 460+) returned by
+ * forYouAdInsertMethod when no page is present.
  */
 val forYouAdInsertNoPageField = findFieldDirect {
     val insert = forYouAdInsertMethod()
+    val resultType = insert.returnTypeName
+    if (resultType != "java.lang.Integer") {
+        val enumClinit = findClass { matcher { className(resultType) } }.singleOrNull()
+            ?.methods?.firstOrNull { it.name == "<clinit>" }
+        if (enumClinit != null) {
+            val clinitCode = enumClinit.instructions.toList()
+            val nameIdx = clinitCode.indexOfFirst {
+                it.opcodeEnum == Opcode.CONST_STRING && it.string == NO_PAGE_ANSWER
+            }
+            if (nameIdx != -1) {
+                val enumField = clinitCode.drop(nameIdx + 1).firstNotNullOfOrNull { inst ->
+                    inst.takeIf { it.opcodeEnum == Opcode.SPUT_OBJECT }?.fieldRef?.takeIf {
+                        it.typeName == resultType
+                    }
+                }
+                if (enumField != null) return@findFieldDirect enumField
+            }
+        }
+    }
+
     val code = insert.instructions.toList()
     val checkIdx = (0 until code.lastIndex).firstOrNull { i ->
         code[i].opcodeEnum == Opcode.CHECK_CAST && code[i + 1].opcodeEnum == Opcode.IF_EQZ
@@ -243,11 +275,11 @@ val forYouAdInsertNoPageField = findFieldDirect {
     val afterCheck = if (checkIdx != null) code.drop(checkIdx + 2) else code
     afterCheck.firstNotNullOfOrNull { inst ->
         inst.takeIf { it.opcodeEnum == Opcode.SGET_OBJECT }?.fieldRef?.takeIf {
-            it.typeName == "java.lang.Integer"
+            it.typeName == resultType
         }
     } ?: code.firstNotNullOf { inst ->
         inst.takeIf { it.opcodeEnum == Opcode.SGET_OBJECT }?.fieldRef?.takeIf {
-            it.typeName == "java.lang.Integer"
+            it.typeName == resultType
         }
     }
 }
